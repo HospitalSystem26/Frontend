@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Mail, Lock, Eye, EyeOff, Plus } from 'lucide-react';
+import { AUTH_API } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
-import { UserRole } from '../types';
 
 const BRAND = '#010211';
 const ACCENT = '#6FFBBE';
@@ -11,14 +11,49 @@ const Login: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
   const [keepSigned, setKeepSigned] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
 
-  const handleLogin = (role: UserRole) => {
-    login(role);
-    if (role === 'admin') navigate('/dashboard');
-    else navigate('/doctor-dashboard');
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setIsLoading(true);
+    try {
+      await login(email, password);
+      navigate('/home');
+    } catch (err: any) {
+      setError(err.message || 'Login failed');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    if (!email) {
+      setError('Please enter your email address first to reset your password.');
+      return;
+    }
+    setError('');
+    setIsLoading(true);
+    try {
+      const response = await fetch(`${AUTH_API}/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.message || 'Failed to initiate password reset');
+      }
+      navigate('/reset-password-otp', { state: { email } });
+    } catch (err: any) {
+      setError(err.message || 'An error occurred.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -47,7 +82,7 @@ const Login: React.FC = () => {
         </div>
 
         {/* Form */}
-        <div className="space-y-4">
+        <form className="space-y-4" onSubmit={handleSubmit}>
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-1.5">
               Professional Email
@@ -71,7 +106,10 @@ const Login: React.FC = () => {
             <div className="flex items-center justify-between mb-1.5 gap-2">
               <label className="text-sm font-semibold text-gray-700">Password</label>
               <button
-                className="text-sm font-semibold hover:underline whitespace-nowrap"
+                type="button"
+                onClick={handleForgotPassword}
+                disabled={isLoading}
+                className="text-sm font-semibold hover:underline whitespace-nowrap disabled:opacity-50"
                 style={{ color: BRAND }}
               >
                 Forgot password?
@@ -113,40 +151,35 @@ const Login: React.FC = () => {
             </label>
           </div>
 
-          {/* Login buttons — both share the same bordered style now */}
-          <div className="space-y-2 pt-1">
+          {error && (
+            <div className="p-3 bg-red-50 text-red-700 text-sm rounded-lg border border-red-200">
+              {error}
+            </div>
+          )}
+
+          <div className="pt-1">
             <button
-              onClick={() => handleLogin('admin')}
-              className="w-full py-3 rounded-lg font-semibold text-sm transition-all border-2"
+              type="submit"
+              disabled={isLoading}
+              className="w-full py-3 rounded-lg font-semibold text-sm transition-all border-2 disabled:opacity-50"
               style={{ borderColor: BRAND, color: BRAND, backgroundColor: 'transparent' }}
               onMouseEnter={e => {
-                e.currentTarget.style.backgroundColor = BRAND;
-                e.currentTarget.style.color = ACCENT;
+                if(!isLoading) {
+                  e.currentTarget.style.backgroundColor = BRAND;
+                  e.currentTarget.style.color = ACCENT;
+                }
               }}
               onMouseLeave={e => {
-                e.currentTarget.style.backgroundColor = 'transparent';
-                e.currentTarget.style.color = BRAND;
+                if(!isLoading) {
+                  e.currentTarget.style.backgroundColor = 'transparent';
+                  e.currentTarget.style.color = BRAND;
+                }
               }}
             >
-              Sign In to Portal (Admin / Executive)
-            </button>
-            <button
-              onClick={() => handleLogin('doctor')}
-              className="w-full py-3 rounded-lg font-semibold text-sm transition-all border-2"
-              style={{ borderColor: BRAND, color: BRAND, backgroundColor: 'transparent' }}
-              onMouseEnter={e => {
-                e.currentTarget.style.backgroundColor = BRAND;
-                e.currentTarget.style.color = ACCENT;
-              }}
-              onMouseLeave={e => {
-                e.currentTarget.style.backgroundColor = 'transparent';
-                e.currentTarget.style.color = BRAND;
-              }}
-            >
-              Sign In as Doctor
+              {isLoading ? 'Signing in...' : 'Sign In'}
             </button>
           </div>
-        </div>
+        </form>
 
         {/* SSO */}
         <div className="mt-5">
@@ -158,7 +191,7 @@ const Login: React.FC = () => {
             <div className="flex-1 h-px bg-gray-200"></div>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:gap-3">
-            <button className="flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 border border-gray-200 rounded-lg text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-50 transition-all">
+            <button type="button" disabled title="Coming Soon" className="flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 border border-gray-200 rounded-lg text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-50 transition-all opacity-50 cursor-not-allowed">
               <svg className="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24">
                 <path fill="#00A4EF" d="M0 0h11v11H0z" />
                 <path fill="#7FBA00" d="M13 0h11v11H13z" />
@@ -167,7 +200,7 @@ const Login: React.FC = () => {
               </svg>
               Microsoft
             </button>
-            <button className="flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 border border-gray-200 rounded-lg text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-50 transition-all">
+            <button type="button" disabled title="Coming Soon" className="flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 border border-gray-200 rounded-lg text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-50 transition-all opacity-50 cursor-not-allowed">
               <svg className="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24">
                 <circle cx="12" cy="12" r="12" fill="#010211" />
                 <text x="12" y="16" textAnchor="middle" fill="#6FFBBE" fontSize="10" fontWeight="bold">
@@ -190,6 +223,16 @@ const Login: React.FC = () => {
             onMouseLeave={e => (e.currentTarget.style.color = BRAND)}
           >
             Sign up here
+          </Link>
+        </p>
+
+        <p className="text-center text-xs text-gray-400 mt-2">
+          First time setup?{' '}
+          <Link
+            to="/bootstrap-admin"
+            className="hover:underline transition-all"
+          >
+            Create initial admin account
           </Link>
         </p>
 
