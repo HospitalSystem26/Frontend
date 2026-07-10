@@ -1,4 +1,37 @@
-export type UserRole = 'doctor' | 'admin' | 'nurse';
+export type UserRole = 'doctor' | 'admin' | 'nurse' | 'receptionist' | 'lab_technician' | 'patient';
+
+export interface PaginatedResponse<T> {
+  content: T[];
+  pageable: {
+    pageNumber: number;
+    pageSize: number;
+  };
+  totalElements: number;
+  totalPages: number;
+  last: boolean;
+}
+
+export interface BackendMedicine {
+  id: string;
+  name: string;
+  quantity: number;
+  expiryDate: string;
+  supplier: string;
+  pricePerUnit: number;
+  status: 'In Stock' | 'Low Stock' | 'Out of Stock' | 'Expiring Soon';
+}
+
+export interface BackendLabTest {
+  id: string;
+  testName: string;
+  result: string | null;
+  status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  patientId: string;
+  doctorId: string;
+  requestedAt: string;
+  completedAt: string | null;
+  notes: string | null;
+}
 
 export interface User {
   id: string;

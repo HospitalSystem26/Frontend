@@ -5,6 +5,9 @@ import { useAuth } from '../hooks/useAuth';
 // Auth pages
 import Login from '../pages/Login';
 import Registration from '../pages/Registration';
+import BootstrapAdmin from '../pages/BootstrapAdmin';
+import VerifyOtp from '../pages/VerifyOtp';
+import ResetPasswordOtp from '../pages/ResetPasswordOtp';
 
 // Dashboard pages
 import AdminDashboard from '../pages/AdminDashboard';
@@ -21,28 +24,30 @@ import Pharmacy from '../pages/Pharmacy';
 import Laboratory from '../pages/Laboratory';
 import Inventory from '../pages/Inventory';
 import Staff from '../pages/Staff';
+import StaffRegistration from '../pages/StaffRegistration';
 import Reports from '../pages/Reports';
 import Settings from '../pages/Settings';
 
 // Protected route wrapper
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoading } = useAuth();
+  if (isLoading) return <div className="flex items-center justify-center h-screen">Loading...</div>;
   if (!isAuthenticated) return <Navigate to="/" replace />;
   return <>{children}</>;
 };
 
-// Smart dashboard redirect — sends to correct dashboard based on role
 const DashboardRedirect: React.FC = () => {
   const { role } = useAuth();
   if (role === 'doctor') return <Navigate to="/doctor-dashboard" replace />;
+  if (role === 'patient') return <Navigate to="/patients" replace />; // or another suitable page
   return <Navigate to="/dashboard" replace />;
 };
 
-// Guard: admin-only route — doctors get redirected to their dashboard
 const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated, role } = useAuth();
+  const { isAuthenticated, isLoading, role } = useAuth();
+  if (isLoading) return <div className="flex items-center justify-center h-screen">Loading...</div>;
   if (!isAuthenticated) return <Navigate to="/" replace />;
-  if (role === 'doctor') return <Navigate to="/doctor-dashboard" replace />;
+  if (role !== 'admin') return <Navigate to="/home" replace />;
   return <>{children}</>;
 };
 
@@ -53,6 +58,9 @@ const AppRouter: React.FC = () => {
         {/* Public routes */}
         <Route path="/" element={<Login />} />
         <Route path="/register" element={<Registration />} />
+        <Route path="/bootstrap-admin" element={<BootstrapAdmin />} />
+        <Route path="/verify-otp" element={<VerifyOtp />} />
+        <Route path="/reset-password-otp" element={<ResetPasswordOtp />} />
 
         {/* Smart dashboard — redirects based on role */}
         <Route path="/home" element={<ProtectedRoute><DashboardRedirect /></ProtectedRoute>} />
@@ -74,6 +82,7 @@ const AppRouter: React.FC = () => {
         <Route path="/laboratory" element={<ProtectedRoute><Laboratory /></ProtectedRoute>} />
         <Route path="/inventory" element={<ProtectedRoute><Inventory /></ProtectedRoute>} />
         <Route path="/staff" element={<ProtectedRoute><Staff /></ProtectedRoute>} />
+        <Route path="/staff/new" element={<AdminRoute><StaffRegistration /></AdminRoute>} />
         <Route path="/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />
         <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
 

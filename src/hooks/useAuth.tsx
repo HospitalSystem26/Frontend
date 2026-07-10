@@ -1,35 +1,98 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { User, UserRole } from '../types';
+import { AUTH_API, authFetch, setAuthToken, removeAuthToken, getAuthToken } from '../services/api';
 
 interface AuthContextType {
   user: User | null;
   role: UserRole | null;
-  login: (role: UserRole) => void;
+  login: (email: string, password: string) => Promise<void>;
+  registerPatient: (username: string, email: string, password: string) => Promise<void>;
   logout: () => void;
   isAuthenticated: boolean;
+  isLoading: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const mockUsers: Record<UserRole, User> = {
-  doctor: { id: '1', name: 'Dr. Smith', role: 'doctor', title: 'Chief Surgeon', department: 'Surgery' },
-  admin: { id: '2', name: 'Dr. Smith', role: 'admin', title: 'Chief Medical Officer', department: 'Administration' },
-  nurse: { id: '3', name: 'Nurse Johnson', role: 'nurse', title: 'Clinical Staff', department: 'General' },
-};
-
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const login = (role: UserRole) => {
-    setUser(mockUsers[role]);
+  const fetchCurrentUser = async () => {
+    try {
+      const data = await authFetch(`${AUTH_API}/auth/me`);
+      const normalizedRole = data.role.toLowerCase() as UserRole;
+      setUser({
+        id: data.id,
+        name: data.username,
+        role: normalizedRole,
+        title: normalizedRole.charAt(0).toUpperCase() + normalizedRole.slice(1),
+      });
+    } catch (err) {
+      removeAuthToken();
+      setUser(null);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (getAuthToken()) {
+      fetchCurrentUser();
+    } else {
+      setIsLoading(false);
+    }
+  }, []);
+
+  const login = async (email: string, password: string) => {
+    const response = await fetch(`${AUTH_API}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+
+    if (!response.ok) {
+      let msg = 'Login failed';
+      try {
+        const errData = await response.json();
+        msg = errData.message || msg;
+      } catch (e) {
+        // ignore
+      }
+      throw new Error(msg);
+    }
+
+    const data = await response.json();
+    setAuthToken(data.accessToken);
+    await fetchCurrentUser();
+  };
+
+  const registerPatient = async (username: string, email: string, password: string) => {
+    const response = await fetch(`${AUTH_API}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, email, password, role: 'PATIENT' }),
+    });
+
+    if (!response.ok) {
+      let msg = 'Registration failed';
+      try {
+        const errData = await response.json();
+        msg = errData.message || msg;
+      } catch (e) {
+        // ignore
+      }
+      throw new Error(msg);
+    }
   };
 
   const logout = () => {
+    removeAuthToken();
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, role: user?.role ?? null, login, logout, isAuthenticated: !!user }}>
+    <AuthContext.Provider value={{ user, role: user?.role ?? null, login, registerPatient, logout, isAuthenticated: !!user, isLoading }}>
       {children}
     </AuthContext.Provider>
   );
