@@ -1,47 +1,64 @@
-import React, { useState } from 'react';
-import { Download, Plus, ChevronRight, MoreHorizontal, FileText, ChevronDown, Check } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Download, Plus, ChevronRight, MoreHorizontal, FileText, ChevronDown, Check, FlaskConical } from 'lucide-react';
 import MainLayout from '../layouts/MainLayout';
 import StatusBadge from '../components/common/StatusBadge';
 import { mockDoctorSchedule } from '../data/mockData';
+import { useAuth } from '../hooks/useAuth';
+import { useMyDoctorProfile } from '../store/mutations/useDoctors';
+import { useLabTestsByDoctor } from '../store/mutations/useLab';
+import { LabTestStatus } from '../types';
 
-const assignedPatients = [
-  { name: 'Arthur Morgan', id: '#MS-4421' },
-  { name: 'Sarah Jenkins', id: '#MS-8812' },
-  { name: 'David Miller', id: '#MS-1109' },
-  { name: 'Priya Nair', id: '#MS-2207' },
-  { name: 'Owen Bennett', id: '#MS-3364' },
-  { name: 'Lucia Alvarez', id: '#MS-9081' },
-];
+const statusOptions: ('All' | LabTestStatus)[] = ['All', 'PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
 
-const pendingConsultations = [
-  { patient: 'Liam Taylor', type: 'Post-Surgical Review', status: 'In Progress' as const, urgency: 'High' as const },
-  { patient: 'Sophia Chen', type: 'Initial Evaluation', status: 'Queued' as const, urgency: 'Medium' as const },
-  { patient: 'Marcus Thorne', type: 'Lab Results Briefing', status: 'Ready' as const, urgency: 'Low' as const },
-];
-
-const urgencyOptions = ['All', 'High', 'Medium', 'Low'] as const;
-type Urgency = typeof urgencyOptions[number];
+const timelineDotColor = (status: string) =>
+  status === 'Checked In' ? 'bg-green-500' : status === 'Waiting' ? 'bg-purple-500' : 'bg-red-500';
 
 const DoctorDashboard: React.FC = () => {
-  const [scheduleView, setScheduleView] = useState<'List View' | 'Timeline'>('List View');
-  const [urgencyFilter, setUrgencyFilter] = useState<Urgency>('All');
-  const [urgencyMenuOpen, setUrgencyMenuOpen] = useState(false);
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const userId = localStorage.getItem('userId') ?? undefined;
 
-  const filteredConsultations = pendingConsultations.filter(
-    c => urgencyFilter === 'All' || c.urgency === urgencyFilter
+  // NOTE: the lab service records `doctorId` as the auth-service userId of
+  // whoever created the test (see LabTestController#createLabTest), not the
+  // doctor-service's internal doctor.id — so we query by the raw userId.
+  const { data: myProfile } = useMyDoctorProfile(true);
+  const { data: labTests, isLoading: labLoading, error: labError } = useLabTestsByDoctor(userId);
+
+  const [scheduleView, setScheduleView] = useState<'List View' | 'Timeline'>('List View');
+  const [statusFilter, setStatusFilter] = useState<'All' | LabTestStatus>('All');
+  const [statusMenuOpen, setStatusMenuOpen] = useState(false);
+
+  const displayName = myProfile?.fullName ?? user?.name ?? 'Doctor';
+
+  const pendingCount = useMemo(
+    () => (labTests ?? []).filter(t => t.status === 'PENDING').length,
+    [labTests]
   );
 
-  const timelineDotColor = (status: string) =>
-    status === 'Checked In' ? 'bg-green-500' : status === 'Waiting' ? 'bg-purple-500' : 'bg-red-500';
+  // "Assigned Patients" — distinct patients this doctor has ordered lab tests for.
+  const assignedPatients = useMemo(() => {
+    const seen = new Map<string, string>();
+    (labTests ?? []).forEach(t => {
+      if (!seen.has(t.patientId)) seen.set(t.patientId, t.testName);
+    });
+    return Array.from(seen.entries()).slice(0, 6).map(([patientId, testName]) => ({ patientId, testName }));
+  }, [labTests]);
+
+  const filteredLabTests = (labTests ?? []).filter(
+    t => statusFilter === 'All' || t.status === statusFilter
+  );
 
   return (
-    <MainLayout searchPlaceholder="Search patients, records, or labs..." darkSidebar>
+    <MainLayout searchPlaceholder="Search patients, records, or labs...">
       <div className="p-4 sm:p-6">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-6">
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Good Morning, Dr. Smith</h1>
-            <p className="text-sm text-gray-500 mt-1">You have 12 appointments today and 4 pending lab reviews.</p>
+            <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Good Morning, {displayName}</h1>
+            <p className="text-sm text-gray-500 mt-1">
+              You have {pendingCount} pending lab {pendingCount === 1 ? 'review' : 'reviews'}.
+            </p>
           </div>
           <div className="flex items-center gap-3">
             <button className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 border border-gray-200 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-all">
@@ -56,7 +73,7 @@ const DoctorDashboard: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
           {/* Left column */}
           <div className="lg:col-span-2 space-y-5">
-            {/* Daily Schedule */}
+            {/* Daily Schedule — appointment service isn't in scope yet, stays UI-only for now */}
             <div className="bg-white rounded-xl border border-gray-100 p-4 sm:p-5">
               <div className="flex items-center justify-between mb-5">
                 <h3 className="font-bold text-gray-900 text-lg">Daily Schedule</h3>
@@ -119,7 +136,7 @@ const DoctorDashboard: React.FC = () => {
               )}
             </div>
 
-            {/* Medical Updates + Pending Consultations */}
+            {/* Medical Updates + Pending Lab Tests */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Medical Updates */}
               <div className="bg-white rounded-xl border border-gray-100 p-4 sm:p-5">
@@ -145,36 +162,35 @@ const DoctorDashboard: React.FC = () => {
                 </div>
               </div>
 
-              {/* Pending Consultations */}
+              {/* Pending Lab Tests (real data) */}
               <div className="bg-white rounded-xl border border-gray-100 p-4 sm:p-5">
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-bold text-gray-900">Pending Consultations</h3>
+                  <h3 className="font-bold text-gray-900">My Lab Test Requests</h3>
 
-                  {/* Working urgency filter dropdown */}
                   <div className="relative">
                     <button
-                      onClick={() => setUrgencyMenuOpen(o => !o)}
+                      onClick={() => setStatusMenuOpen(o => !o)}
                       className="flex items-center gap-1.5 text-xs font-medium text-gray-600 border border-gray-200 rounded-lg px-2.5 py-1.5 hover:bg-gray-50 transition-colors"
                     >
-                      {urgencyFilter === 'All' ? 'Filter by Urgency' : urgencyFilter}
-                      <ChevronDown className={`w-3.5 h-3.5 text-gray-400 transition-transform ${urgencyMenuOpen ? 'rotate-180' : ''}`} />
+                      {statusFilter === 'All' ? 'Filter by Status' : statusFilter}
+                      <ChevronDown className={`w-3.5 h-3.5 text-gray-400 transition-transform ${statusMenuOpen ? 'rotate-180' : ''}`} />
                     </button>
 
-                    {urgencyMenuOpen && (
+                    {statusMenuOpen && (
                       <>
-                        <div className="fixed inset-0 z-10" onClick={() => setUrgencyMenuOpen(false)} />
-                        <div className="absolute right-0 top-full mt-1.5 w-36 bg-white border border-gray-100 rounded-lg shadow-lg py-1 z-20">
-                          {urgencyOptions.map(opt => (
+                        <div className="fixed inset-0 z-10" onClick={() => setStatusMenuOpen(false)} />
+                        <div className="absolute right-0 top-full mt-1.5 w-40 bg-white border border-gray-100 rounded-lg shadow-lg py-1 z-20">
+                          {statusOptions.map(opt => (
                             <button
                               key={opt}
                               onClick={() => {
-                                setUrgencyFilter(opt);
-                                setUrgencyMenuOpen(false);
+                                setStatusFilter(opt);
+                                setStatusMenuOpen(false);
                               }}
                               className="w-full flex items-center justify-between px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 transition-colors"
                             >
                               {opt}
-                              {urgencyFilter === opt && <Check className="w-3.5 h-3.5 text-[#010211]" />}
+                              {statusFilter === opt && <Check className="w-3.5 h-3.5 text-[#010211]" />}
                             </button>
                           ))}
                         </div>
@@ -183,97 +199,144 @@ const DoctorDashboard: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Desktop/tablet mini-table */}
-                <div className="hidden sm:block space-y-1">
-                  <div className="grid grid-cols-4 gap-2 pb-2 border-b border-gray-100">
-                    {['PATIENT', 'CONSULTATION TYPE', 'STATUS', 'ACTION'].map(h => (
-                      <p key={h} className="text-[10px] font-bold text-gray-400 uppercase">{h}</p>
-                    ))}
+                {labLoading && (
+                  <div className="flex items-center justify-center py-8">
+                    <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-[#010211]" />
                   </div>
-                  {filteredConsultations.length === 0 ? (
-                    <p className="text-xs text-gray-400 py-4 text-center">No consultations match this filter.</p>
-                  ) : (
-                    filteredConsultations.map((c, i) => (
-                      <div key={i} className="grid grid-cols-4 gap-2 py-3 border-b border-gray-50 items-center">
-                        <p className="text-sm font-semibold text-gray-800 truncate">{c.patient}</p>
-                        <p className="text-xs text-gray-500 truncate">{c.type}</p>
-                        <StatusBadge status={c.status} dot />
-                        <button className="w-full py-1.5 rounded-lg text-xs font-semibold bg-gray-100 text-gray-600 hover:bg-gray-200 transition-all">
-                          Review
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
+                )}
 
-                {/* Mobile stacked cards */}
-                <div className="sm:hidden space-y-2">
-                  {filteredConsultations.length === 0 ? (
-                    <p className="text-xs text-gray-400 py-4 text-center">No consultations match this filter.</p>
-                  ) : (
-                    filteredConsultations.map((c, i) => (
-                      <div key={i} className="rounded-lg border border-gray-100 p-3">
-                        <div className="flex items-center justify-between mb-1.5">
-                          <p className="text-sm font-semibold text-gray-800">{c.patient}</p>
-                          <StatusBadge status={c.status} dot />
-                        </div>
-                        <p className="text-xs text-gray-500 mb-2">{c.type}</p>
-                        <button className="w-full py-1.5 rounded-lg text-xs font-semibold bg-gray-100 text-gray-600 hover:bg-gray-200 transition-all">
-                          Review
-                        </button>
+                {!!labError && !labLoading && (
+                  <p className="text-xs text-red-500 py-4 text-center">Failed to load lab tests. Please try again.</p>
+                )}
+
+                {!labLoading && !labError && (
+                  <>
+                    {/* Desktop/tablet mini-table */}
+                    <div className="hidden sm:block space-y-1">
+                      <div className="grid grid-cols-4 gap-2 pb-2 border-b border-gray-100">
+                        {['TEST', 'PATIENT', 'STATUS', 'ACTION'].map(h => (
+                          <p key={h} className="text-[10px] font-bold text-gray-400 uppercase">{h}</p>
+                        ))}
                       </div>
-                    ))
-                  )}
-                </div>
+                      {filteredLabTests.length === 0 ? (
+                        <p className="text-xs text-gray-400 py-4 text-center">No lab tests match this filter.</p>
+                      ) : (
+                        filteredLabTests.slice(0, 5).map((t) => (
+                          <div key={t.id} className="grid grid-cols-4 gap-2 py-3 border-b border-gray-50 items-center">
+                            <p className="text-sm font-semibold text-gray-800 truncate">{t.testName}</p>
+                            <p className="text-xs text-gray-500 truncate">{t.patientId.slice(0, 8)}…</p>
+                            <StatusBadge status={t.status === 'IN_PROGRESS' ? 'In Progress' : t.status.charAt(0) + t.status.slice(1).toLowerCase()} dot />
+                            <button
+                              onClick={() => navigate('/laboratory')}
+                              className="w-full py-1.5 rounded-lg text-xs font-semibold bg-gray-100 text-gray-600 hover:bg-gray-200 transition-all"
+                            >
+                              Review
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    {/* Mobile stacked cards */}
+                    <div className="sm:hidden space-y-2">
+                      {filteredLabTests.length === 0 ? (
+                        <p className="text-xs text-gray-400 py-4 text-center">No lab tests match this filter.</p>
+                      ) : (
+                        filteredLabTests.slice(0, 5).map((t) => (
+                          <div key={t.id} className="rounded-lg border border-gray-100 p-3">
+                            <div className="flex items-center justify-between mb-1.5">
+                              <p className="text-sm font-semibold text-gray-800">{t.testName}</p>
+                              <StatusBadge status={t.status === 'IN_PROGRESS' ? 'In Progress' : t.status.charAt(0) + t.status.slice(1).toLowerCase()} dot />
+                            </div>
+                            <p className="text-xs text-gray-500 mb-2">Patient: {t.patientId.slice(0, 8)}…</p>
+                            <button
+                              onClick={() => navigate('/laboratory')}
+                              className="w-full py-1.5 rounded-lg text-xs font-semibold bg-gray-100 text-gray-600 hover:bg-gray-200 transition-all"
+                            >
+                              Review
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </div>
 
           {/* Right column */}
           <div className="space-y-4">
-            {/* Assigned Patients */}
+            {/* Assigned Patients (derived from lab test orders) */}
             <div className="bg-white rounded-xl border border-gray-100 p-4 sm:p-5">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="font-bold text-gray-900">Assigned Patients</h3>
-                <button className="text-xs font-semibold text-[#010211] hover:underline">View All</button>
+                <button onClick={() => navigate('/patients')} className="text-xs font-semibold text-[#010211] hover:underline">View All</button>
               </div>
-              <div className="space-y-3">
-                {assignedPatients.map((p, i) => (
-                  <div key={i} className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0 overflow-hidden">
-                      <span className="text-sm font-bold text-blue-700">{p.name.charAt(0)}</span>
+
+              {labLoading && (
+                <div className="flex items-center justify-center py-6">
+                  <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-[#010211]" />
+                </div>
+              )}
+
+              {!labLoading && assignedPatients.length === 0 && (
+                <p className="text-xs text-gray-400 py-4 text-center">No patients on record yet.</p>
+              )}
+
+              {!labLoading && assignedPatients.length > 0 && (
+                <div className="space-y-3">
+                  {assignedPatients.map((p) => (
+                    <div key={p.patientId} className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0 overflow-hidden">
+                        <span className="text-sm font-bold text-blue-700">{p.patientId.charAt(0).toUpperCase()}</span>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-gray-900 truncate">Patient {p.patientId.slice(0, 8)}…</p>
+                        <p className="text-xs text-gray-400 truncate">Last order: {p.testName}</p>
+                      </div>
+                      <button className="text-gray-400 hover:text-gray-600 transition-colors flex-shrink-0">
+                        <FileText className="w-4 h-4" />
+                      </button>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-gray-900 truncate">{p.name}</p>
-                      <p className="text-xs text-gray-400">ID: {p.id}</p>
-                    </div>
-                    <button className="text-gray-400 hover:text-gray-600 transition-colors flex-shrink-0">
-                      <FileText className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {/* Pending Requests */}
+            {/* Pending Requests (real data) */}
             <div className="bg-gray-900 rounded-xl p-4 sm:p-5 text-white">
               <h3 className="font-bold mb-4">Pending Requests</h3>
-              <div className="space-y-3 mb-4">
-                {[
-                  { label: 'Blood Panel: #MS-4421', sub: 'Awaiting Lab Tech approval', icon: '🧪' },
-                  { label: 'Chest X-Ray: #MS-8812', sub: 'Images uploaded - Review needed', icon: '🩻' },
-                ].map((r, i) => (
-                  <div key={i} className="bg-gray-800 rounded-lg p-3">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-base">{r.icon}</span>
-                      <p className="text-sm font-semibold">{r.label}</p>
+
+              {labLoading && (
+                <div className="flex items-center justify-center py-6">
+                  <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white" />
+                </div>
+              )}
+
+              {!labLoading && pendingCount === 0 && (
+                <p className="text-sm text-gray-400 mb-4">No pending lab requests right now.</p>
+              )}
+
+              {!labLoading && pendingCount > 0 && (
+                <div className="space-y-3 mb-4">
+                  {(labTests ?? []).filter(t => t.status === 'PENDING').slice(0, 2).map((t) => (
+                    <div key={t.id} className="bg-gray-800 rounded-lg p-3">
+                      <div className="flex items-center gap-2 mb-1">
+                        <FlaskConical className="w-4 h-4 text-[#6FFBBE]" />
+                        <p className="text-sm font-semibold">{t.testName}</p>
+                      </div>
+                      <p className="text-xs text-gray-400">Awaiting lab processing</p>
                     </div>
-                    <p className="text-xs text-gray-400">{r.sub}</p>
-                  </div>
-                ))}
-              </div>
-              <button className="w-full py-2.5 bg-[#010211] rounded-lg text-sm font-semibold hover:bg-blue-800 transition-all">
-                Review All (4)
+                  ))}
+                </div>
+              )}
+
+              <button
+                onClick={() => navigate('/laboratory')}
+                className="w-full py-2.5 bg-[#010211] rounded-lg text-sm font-semibold hover:bg-blue-800 transition-all"
+              >
+                Review All ({pendingCount})
               </button>
             </div>
           </div>

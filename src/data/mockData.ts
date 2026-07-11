@@ -1,16 +1,10 @@
-import { Patient, Doctor, Appointment, Invoice, LabRequest, LabResult, Medicine } from '../types';
+import { Patient, Appointment, Invoice } from '../types';
 
 export const mockPatients: Patient[] = [
   { id: '1', name: 'Eleanor Vance', age: 68, gender: 'Female', patientId: '#PA-7721', department: 'Cardiology', primaryPhysician: 'Dr. Alan Turing', status: 'Stable' },
   { id: '2', name: 'Marcus Chen', age: 24, gender: 'Male', patientId: '#PA-9014', department: 'Emergency', primaryPhysician: 'Dr. Sarah Connor', status: 'Critical' },
   { id: '3', name: 'Angela Rayner', age: 45, gender: 'Female', patientId: '#PA-4429', department: 'Neurology', primaryPhysician: 'Dr. Victor Fries', status: 'Observing' },
   { id: '4', name: 'Sophie Bennett', age: 8, gender: 'Female', patientId: '#PA-1102', department: 'Pediatrics', primaryPhysician: 'Dr. Pamela Isley', status: 'Discharged' },
-];
-
-export const mockDoctors: Doctor[] = [
-  { id: '1', name: 'Dr. Sarah Jenkins', specialty: 'Senior Cardiologist', experience: '15 Years Experience', location: 'East Wing, Room 402', rating: 4.9, reviews: 124, status: 'Available' },
-  { id: '2', name: 'Dr. Michael Chen', specialty: 'Neurologist', experience: '10 Years Experience', location: 'West Wing, Room 210', status: 'Available' },
-  { id: '3', name: 'Dr. Emily Thorne', specialty: 'Pediatrician', experience: '8 Years Experience', location: 'South Wing, Room 105', status: 'Off Duty' },
 ];
 
 export const mockAppointments: Appointment[] = [
@@ -38,25 +32,6 @@ export const mockFinancialInvoices: Invoice[] = [
   { id: 'INV-2024-0892', patientName: 'Maria Lopez', patientInitials: 'ML', department: 'Cardiology', date: 'Oct 25, 2023', amount: 3200.00, status: 'Pending' },
   { id: 'INV-2024-0893', patientName: 'David Kim', patientInitials: 'DK', department: 'Laboratory', date: 'Oct 20, 2023', amount: 850.00, status: 'Overdue' },
   { id: 'INV-2024-0894', patientName: 'Alice Stone', patientInitials: 'AS', department: 'Emergency', date: 'Oct 26, 2023', amount: 4120.50, status: 'Paid' },
-];
-
-export const mockLabRequests: LabRequest[] = [
-  { patientName: 'John Doe', patientId: '#MRN-8921', testType: 'Complete Blood Count (CBC)', priority: 'STAT', requestedBy: 'Dr. Sarah Jenkins' },
-  { patientName: 'Alice Smith', patientId: '#MRN-4451', testType: 'Lipid Panel', priority: 'Routine', requestedBy: 'Dr. Michael Chen' },
-  { patientName: 'Robert Johnson', patientId: '#MRN-1120', testType: 'Comprehensive Metabolic Panel', priority: 'Urgent', requestedBy: 'Dr. Emily White' },
-];
-
-export const mockLabResults: LabResult[] = [
-  { testName: 'Troponin I', severity: 'CRITICAL HIGH', value: '2.4', unit: 'ng/mL', patientName: 'Maria Garcia', patientId: '#MRN-7732', orderedBy: 'ER' },
-  { testName: 'Urinalysis, Routine', severity: 'NORMAL', value: 'Normal', unit: '', patientName: 'David Lee', patientId: '#MRN-9011', orderedBy: 'Primary Care', completedTime: '10 mins ago' },
-];
-
-export const mockMedicines: Medicine[] = [
-  { name: 'Amoxicillin 500mg', ref: 'AB-29384', category: 'Antibiotics', quantity: 1240, expiryDate: 'Oct 12, 2025', status: 'In Stock' },
-  { name: 'Lisinopril 10mg', ref: 'CD-10293', category: 'Hypertension', quantity: 42, expiryDate: 'Jan 05, 2026', status: 'Low Stock' },
-  { name: 'Metformin 850mg', ref: 'EF-55621', category: 'Antidiabetic', quantity: 850, expiryDate: 'Aug 22, 2024', status: 'Expiring Soon' },
-  { name: 'Atorvastatin 20mg', ref: 'GH-77123', category: 'Cholesterol', quantity: 2100, expiryDate: 'Dec 30, 2025', status: 'In Stock' },
-  { name: 'Ibuprofen 400mg', ref: 'IJ-88902', category: 'Analgesic', quantity: 0, expiryDate: 'Nov 14, 2024', status: 'Out of Stock' },
 ];
 
 export const recentActivity = [

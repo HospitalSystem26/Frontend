@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { Calendar, Plus, ChevronLeft, ChevronRight, MoreHorizontal, Filter, X, Loader2, AlertCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { Calendar, Plus, ChevronLeft, ChevronRight, MoreHorizontal, Filter, X } from 'lucide-react';
 import MainLayout from '../layouts/MainLayout';
 import StatusBadge from '../components/common/StatusBadge';
-import { getAllAppointments, AppointmentResponse } from '../api/appointments';
+import { mockAppointments } from '../data/mockData';
 
 const DAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 const calendarDays = [
@@ -11,76 +11,9 @@ const calendarDays = [
   [9, 10, 11, 12, 13, 14, 15],
 ];
 
-// AppointmentStatus enum values come back SCREAMING_SNAKE_CASE (e.g. "NO_SHOW").
-// StatusBadge/mock data expect Title Case ("No Show"), so normalize here.
-const normalizeStatus = (status: string) =>
-  status
-    .toLowerCase()
-    .split('_')
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
-
-const getInitials = (name: string) =>
-  name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map(part => part.charAt(0).toUpperCase())
-    .join('');
-
-const formatDuration = (start: string, end: string) => {
-  const [sh, sm] = start.split(':').map(Number);
-  const [eh, em] = end.split(':').map(Number);
-  const minutes = (eh * 60 + em) - (sh * 60 + sm);
-  return `${minutes} min`;
-};
-
-const formatTime = (time: string) => {
-  const [h, m] = time.split(':').map(Number);
-  const period = h >= 12 ? 'PM' : 'AM';
-  const hour12 = h % 12 === 0 ? 12 : h % 12;
-  return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
-};
-
 const Appointments: React.FC = () => {
   const [view, setView] = useState<'List View' | 'Schedule' | 'Timeline'>('List View');
   const [activeFilters] = useState(['Dr. Sarah Jenkins', 'Status: Confirmed']);
-
-  const [appointments, setAppointments] = useState<AppointmentResponse[]>([]);
-  const [totalElements, setTotalElements] = useState(0);
-  const [page, setPage] = useState(0);
-  const pageSize = 4;
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const load = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const result = await getAllAppointments(page, pageSize);
-        if (!cancelled) {
-          setAppointments(result.content);
-          setTotalElements(result.totalElements);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load appointments');
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [page]);
-
-  const totalPages = Math.max(1, Math.ceil(totalElements / pageSize));
 
   return (
     <MainLayout searchPlaceholder="Search appointments...">
@@ -114,24 +47,23 @@ const Appointments: React.FC = () => {
                 <div className="bg-gray-50 rounded-lg p-3">
                   <p className="text-xs text-gray-500 mb-1">Total Booked</p>
                   <div className="flex items-end gap-1.5">
-                    <p className="text-2xl font-bold text-gray-900">{totalElements}</p>
+                    <p className="text-2xl font-bold text-gray-900">142</p>
+                    <span className="text-xs font-semibold text-green-500 mb-1">↗12</span>
                   </div>
                 </div>
                 <div className="bg-gray-50 rounded-lg p-3">
                   <p className="text-xs text-gray-500 mb-1">Checked In</p>
                   <div className="flex items-end gap-1.5">
-                    <p className="text-2xl font-bold text-gray-900">
-                      {appointments.filter(a => a.status === 'CONFIRMED').length}
-                    </p>
-                    <span className="text-xs text-gray-400 mb-1">/ {appointments.length} shown</span>
+                    <p className="text-2xl font-bold text-gray-900">86</p>
+                    <span className="text-xs text-gray-400 mb-1">/ 142</span>
                   </div>
                 </div>
               </div>
               <div className="space-y-2">
                 {[
-                  { color: 'bg-yellow-400', label: 'Pending Confirmation', count: appointments.filter(a => a.status === 'PENDING').length },
-                  { color: 'bg-red-400', label: 'Cancelled / No Show', count: appointments.filter(a => a.status === 'CANCELLED' || a.status === 'NO_SHOW').length },
-                  { color: 'bg-blue-400', label: 'Walk-ins', count: appointments.filter(a => a.type === 'WALK_IN').length },
+                  { color: 'bg-yellow-400', label: 'Pending Confirmation', count: 18 },
+                  { color: 'bg-red-400', label: 'Cancelled / No Show', count: 5 },
+                  { color: 'bg-blue-400', label: 'Walk-ins', count: 12 },
                 ].map(({ color, label, count }) => (
                   <div key={label} className="flex items-center justify-between text-sm">
                     <div className="flex items-center gap-2">
@@ -211,136 +143,86 @@ const Appointments: React.FC = () => {
                 <button className="text-xs font-semibold text-[#010211] hover:underline">View All</button>
               </div>
 
-              {/* Loading state */}
-              {loading && (
-                <div className="flex flex-col items-center justify-center py-16 text-gray-400">
-                  <Loader2 className="w-6 h-6 animate-spin mb-2" />
-                  <p className="text-sm">Loading appointments…</p>
-                </div>
-              )}
+              {/* Table header — desktop/tablet only */}
+              <div className="hidden md:grid grid-cols-5 gap-3 pb-3 border-b border-gray-100">
+                {['TIME', 'PATIENT DETAILS', 'DOCTOR & DEPT', 'STATUS', 'ACTION'].map(h => (
+                  <p key={h} className="text-[10px] font-bold text-gray-400 uppercase">{h}</p>
+                ))}
+              </div>
 
-              {/* Error state */}
-              {!loading && error && (
-                <div className="flex flex-col items-center justify-center py-16 text-center px-4">
-                  <AlertCircle className="w-8 h-8 text-red-400 mb-2" />
-                  <p className="text-sm font-semibold text-gray-700">Couldn't load appointments</p>
-                  <p className="text-xs text-gray-400 mt-1">{error}</p>
-                </div>
-              )}
-
-              {/* Empty state */}
-              {!loading && !error && appointments.length === 0 && (
-                <p className="text-sm text-gray-400 py-16 text-center">No appointments found.</p>
-              )}
-
-              {!loading && !error && appointments.length > 0 && (
-                <>
-                  {/* Table header — desktop/tablet only */}
-                  <div className="hidden md:grid grid-cols-5 gap-3 pb-3 border-b border-gray-100">
-                    {['TIME', 'PATIENT DETAILS', 'DOCTOR & DEPT', 'STATUS', 'ACTION'].map(h => (
-                      <p key={h} className="text-[10px] font-bold text-gray-400 uppercase">{h}</p>
-                    ))}
+              {/* Rows — desktop/tablet */}
+              <div className="hidden md:block divide-y divide-gray-50">
+                {mockAppointments.map((appt, i) => (
+                  <div key={i} className={`grid grid-cols-5 gap-3 py-4 items-start ${appt.status === 'Cancelled' ? 'opacity-60' : ''}`}>
+                    <div>
+                      <p className={`text-sm font-bold ${appt.status === 'Cancelled' ? 'line-through text-gray-400' : 'text-gray-900'}`}>{appt.time}</p>
+                      <p className="text-xs text-gray-400">{appt.duration}</p>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-200 to-blue-400 flex items-center justify-center flex-shrink-0">
+                        <span className="text-xs font-bold text-white">{appt.patientInitials}</span>
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-gray-900">{appt.patientName}</p>
+                        {appt.patientPhone && <p className="text-xs text-gray-400">☎ {appt.patientPhone}</p>}
+                        <p className="text-xs text-gray-400">ID: {appt.patientId}</p>
+                      </div>
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-700">{appt.doctor}</p>
+                      <p className="text-xs text-gray-400">{appt.department} • {appt.room}</p>
+                      <span className="text-[10px] bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full font-medium">{appt.type}</span>
+                    </div>
+                    <div><StatusBadge status={appt.status} dot /></div>
+                    <div>
+                      <button className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
+                        <MoreHorizontal className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
+                ))}
+              </div>
 
-                  {/* Rows — desktop/tablet */}
-                  <div className="hidden md:block divide-y divide-gray-50">
-                    {appointments.map((appt) => {
-                      const status = normalizeStatus(appt.status);
-                      return (
-                        <div key={appt.id} className={`grid grid-cols-5 gap-3 py-4 items-start ${status === 'Cancelled' ? 'opacity-60' : ''}`}>
-                          <div>
-                            <p className={`text-sm font-bold ${status === 'Cancelled' ? 'line-through text-gray-400' : 'text-gray-900'}`}>
-                              {formatTime(appt.startTime)}
-                            </p>
-                            <p className="text-xs text-gray-400">{formatDuration(appt.startTime, appt.endTime)}</p>
-                          </div>
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-200 to-blue-400 flex items-center justify-center flex-shrink-0">
-                              <span className="text-xs font-bold text-white">{getInitials(appt.patientName)}</span>
-                            </div>
-                            <div>
-                              <p className="text-sm font-semibold text-gray-900">{appt.patientName}</p>
-                              <p className="text-xs text-gray-400">{appt.patientEmail}</p>
-                              <p className="text-xs text-gray-400">ID: {appt.patientId.slice(0, 8)}</p>
-                            </div>
-                          </div>
-                          <div>
-                            <p className="text-sm text-gray-700">{appt.doctorName}</p>
-                            <p className="text-xs text-gray-400">{appt.doctorSpecialty}</p>
-                            <span className="text-[10px] bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full font-medium">{normalizeStatus(appt.type)}</span>
-                          </div>
-                          <div><StatusBadge status={status} dot /></div>
-                          <div>
-                            <button className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
-                              <MoreHorizontal className="w-4 h-4" />
-                            </button>
-                          </div>
+              {/* Rows — mobile stacked cards */}
+              <div className="md:hidden space-y-3">
+                {mockAppointments.map((appt, i) => (
+                  <div key={i} className={`rounded-xl border border-gray-100 p-4 ${appt.status === 'Cancelled' ? 'opacity-60' : ''}`}>
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-200 to-blue-400 flex items-center justify-center flex-shrink-0">
+                          <span className="text-xs font-bold text-white">{appt.patientInitials}</span>
                         </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Rows — mobile stacked cards */}
-                  <div className="md:hidden space-y-3">
-                    {appointments.map((appt) => {
-                      const status = normalizeStatus(appt.status);
-                      return (
-                        <div key={appt.id} className={`rounded-xl border border-gray-100 p-4 ${status === 'Cancelled' ? 'opacity-60' : ''}`}>
-                          <div className="flex items-start justify-between mb-3">
-                            <div className="flex items-center gap-2.5">
-                              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-200 to-blue-400 flex items-center justify-center flex-shrink-0">
-                                <span className="text-xs font-bold text-white">{getInitials(appt.patientName)}</span>
-                              </div>
-                              <div>
-                                <p className="text-sm font-semibold text-gray-900">{appt.patientName}</p>
-                                <p className="text-xs text-gray-400">ID: {appt.patientId.slice(0, 8)}</p>
-                              </div>
-                            </div>
-                            <button className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors flex-shrink-0">
-                              <MoreHorizontal className="w-4 h-4" />
-                            </button>
-                          </div>
-                          <div className="flex items-center justify-between mb-2">
-                            <div>
-                              <p className={`text-sm font-bold ${status === 'Cancelled' ? 'line-through text-gray-400' : 'text-gray-900'}`}>
-                                {formatTime(appt.startTime)}
-                              </p>
-                              <p className="text-xs text-gray-400">{formatDuration(appt.startTime, appt.endTime)}</p>
-                            </div>
-                            <StatusBadge status={status} dot />
-                          </div>
-                          <div className="pt-2 border-t border-gray-50">
-                            <p className="text-sm text-gray-700">{appt.doctorName}</p>
-                            <p className="text-xs text-gray-400 mb-1.5">{appt.doctorSpecialty}</p>
-                            <span className="text-[10px] bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full font-medium">{normalizeStatus(appt.type)}</span>
-                          </div>
+                        <div>
+                          <p className="text-sm font-semibold text-gray-900">{appt.patientName}</p>
+                          <p className="text-xs text-gray-400">ID: {appt.patientId}</p>
                         </div>
-                      );
-                    })}
+                      </div>
+                      <button className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors flex-shrink-0">
+                        <MoreHorizontal className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between mb-2">
+                      <div>
+                        <p className={`text-sm font-bold ${appt.status === 'Cancelled' ? 'line-through text-gray-400' : 'text-gray-900'}`}>{appt.time}</p>
+                        <p className="text-xs text-gray-400">{appt.duration}</p>
+                      </div>
+                      <StatusBadge status={appt.status} dot />
+                    </div>
+                    <div className="pt-2 border-t border-gray-50">
+                      <p className="text-sm text-gray-700">{appt.doctor}</p>
+                      <p className="text-xs text-gray-400 mb-1.5">{appt.department} • {appt.room}</p>
+                      <span className="text-[10px] bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full font-medium">{appt.type}</span>
+                    </div>
                   </div>
-                </>
-              )}
+                ))}
+              </div>
 
               {/* Pagination */}
               <div className="flex items-center justify-between pt-4 border-t border-gray-100 mt-2">
-                <p className="text-sm text-gray-500">
-                  Showing {appointments.length === 0 ? 0 : page * pageSize + 1}-{page * pageSize + appointments.length} of {totalElements} appointments
-                </p>
+                <p className="text-sm text-gray-500">Showing 1-4 of 42 appointments</p>
                 <div className="flex gap-2">
-                  <button
-                    onClick={() => setPage(p => Math.max(0, p - 1))}
-                    disabled={page === 0 || loading}
-                    className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    Prev
-                  </button>
-                  <button
-                    onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
-                    disabled={page >= totalPages - 1 || loading}
-                    className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    Next
-                  </button>
+                  <button className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors">Prev</button>
+                  <button className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors">Next</button>
                 </div>
               </div>
             </div>

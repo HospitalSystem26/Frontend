@@ -12,11 +12,11 @@ const Login: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [keepSigned, setKeepSigned] = useState(false);
-  const { login } = useAuth();
+  const { devLogin } = useAuth();
   const navigate = useNavigate();
 
   const handleLogin = (role: UserRole) => {
-    login(role);
+    devLogin(role);
     if (role === 'admin') navigate('/dashboard');
     else navigate('/doctor-dashboard');
   };

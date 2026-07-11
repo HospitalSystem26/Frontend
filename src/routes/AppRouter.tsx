@@ -5,6 +5,7 @@ import { useAuth } from '../hooks/useAuth';
 // Auth pages
 import Login from '../pages/Login';
 import Registration from '../pages/Registration';
+import EmailVerificationPending from '../pages/EmailVerificationPending';
 
 // Dashboard pages
 import AdminDashboard from '../pages/AdminDashboard';
@@ -53,6 +54,7 @@ const AppRouter: React.FC = () => {
         {/* Public routes */}
         <Route path="/" element={<Login />} />
         <Route path="/register" element={<Registration />} />
+        <Route path="/verify-email" element={<EmailVerificationPending />} />
 
         {/* Smart dashboard — redirects based on role */}
         <Route path="/home" element={<ProtectedRoute><DashboardRedirect /></ProtectedRoute>} />
