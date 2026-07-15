@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Plus, ArrowLeft, RefreshCw, Lock, Eye, EyeOff } from 'lucide-react';
-import { AUTH_API } from '../services/api';
+import { AUTH_API, parseApiError } from '../services/api';
 import OtpInput from '../components/OtpInput';
 
 const BRAND = '#010211';
@@ -74,8 +74,7 @@ const ResetPasswordOtp: React.FC = () => {
       });
 
       if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.message || 'Password reset failed.');
+        throw new Error(await parseApiError(response, 'Password reset failed.'));
       }
 
       setSuccess('Your password has been reset! Redirecting to login...');
@@ -99,8 +98,7 @@ const ResetPasswordOtp: React.FC = () => {
         body: JSON.stringify({ email }),
       });
       if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.message || 'Failed to resend code.');
+        throw new Error(await parseApiError(response, 'Failed to resend code.'));
       }
       setResendMsg('A new reset code has been sent to your email.');
       setOtp(['', '', '', '', '', '']);

@@ -1,6 +1,18 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { User, UserRole } from '../types';
-import { AUTH_API, authFetch, setAuthToken, removeAuthToken, getAuthToken } from '../services/api';
+import {
+  AUTH_API, authFetch, setAuthTokens, removeAuthTokens, getAuthToken, parseApiError,
+} from '../services/api';
+
+/** Thrown by login() specifically when the account exists but isn't verified yet
+ *  (backend: AccountNotVerifiedException, HTTP 403) — lets Login.tsx redirect to
+ *  /verify-otp instead of just showing a generic error banner. */
+export class AccountNotVerifiedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AccountNotVerifiedError';
+  }
+}
 
 interface AuthContextType {
   user: User | null;
@@ -29,7 +41,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         title: normalizedRole.charAt(0).toUpperCase() + normalizedRole.slice(1),
       });
     } catch (err) {
-      removeAuthToken();
+      removeAuthTokens();
       setUser(null);
     } finally {
       setIsLoading(false);
@@ -52,18 +64,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     });
 
     if (!response.ok) {
-      let msg = 'Login failed';
-      try {
-        const errData = await response.json();
-        msg = errData.message || msg;
-      } catch (e) {
-        // ignore
+      const message = await parseApiError(response, 'Login failed');
+      if (response.status === 403) {
+        // AccountNotVerifiedException — the account is real, just not verified yet.
+        throw new AccountNotVerifiedError(message);
       }
-      throw new Error(msg);
+      throw new Error(message);
     }
 
+    // AuthResponse: { accessToken, refreshToken, tokenType, expiresIn }
     const data = await response.json();
-    setAuthToken(data.accessToken);
+    setAuthTokens(data.accessToken, data.refreshToken);
     await fetchCurrentUser();
   };
 
@@ -75,19 +86,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     });
 
     if (!response.ok) {
-      let msg = 'Registration failed';
-      try {
-        const errData = await response.json();
-        msg = errData.message || msg;
-      } catch (e) {
-        // ignore
-      }
-      throw new Error(msg);
+      throw new Error(await parseApiError(response, 'Registration failed'));
     }
   };
 
   const logout = () => {
-    removeAuthToken();
+    removeAuthTokens();
     setUser(null);
   };
 

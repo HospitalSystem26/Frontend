@@ -16,10 +16,18 @@ import DoctorDashboard from '../pages/DoctorDashboard';
 // Main pages
 import Patients from '../pages/Patients';
 import Doctors from '../pages/Doctors';
+import DoctorAiTools from '../pages/DoctorAiTools';
+import DoctorProfile from '../pages/DoctorProfile';
+import DoctorSchedule from '../pages/DoctorSchedule';
+import SymptomChecker from '../pages/SymptomChecker';
 import Appointments from '../pages/Appointments';
+import AppointmentDetail from '../pages/AppointmentDetail';
 import AppointmentsCalendar from '../pages/AppointmentsCalendar';
+import BookAppointment from '../pages/BookAppointment';
 import Admissions from '../pages/Admissions';
 import Billing from '../pages/Billing';
+import InvoiceDetail from '../pages/InvoiceDetail';
+import RevenueReport from '../pages/RevenueReport';
 import Pharmacy from '../pages/Pharmacy';
 import Laboratory from '../pages/Laboratory';
 import Inventory from '../pages/Inventory';
@@ -39,7 +47,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 const DashboardRedirect: React.FC = () => {
   const { role } = useAuth();
   if (role === 'doctor') return <Navigate to="/doctor-dashboard" replace />;
-  if (role === 'patient') return <Navigate to="/patients" replace />; // or another suitable page
+  if (role === 'patient') return <Navigate to="/appointments" replace />;
   return <Navigate to="/dashboard" replace />;
 };
 
@@ -74,10 +82,18 @@ const AppRouter: React.FC = () => {
         {/* Shared pages */}
         <Route path="/patients" element={<ProtectedRoute><Patients /></ProtectedRoute>} />
         <Route path="/doctors" element={<ProtectedRoute><Doctors /></ProtectedRoute>} />
+        <Route path="/doctors/ai-tools" element={<ProtectedRoute><DoctorAiTools /></ProtectedRoute>} />
+        <Route path="/doctors/:id" element={<ProtectedRoute><DoctorProfile /></ProtectedRoute>} />
+        <Route path="/doctors/:id/schedule" element={<ProtectedRoute><DoctorSchedule /></ProtectedRoute>} />
+        <Route path="/symptom-checker" element={<ProtectedRoute><SymptomChecker /></ProtectedRoute>} />
         <Route path="/appointments" element={<ProtectedRoute><Appointments /></ProtectedRoute>} />
         <Route path="/appointments/calendar" element={<ProtectedRoute><AppointmentsCalendar /></ProtectedRoute>} />
+        <Route path="/appointments/book" element={<ProtectedRoute><BookAppointment /></ProtectedRoute>} />
+        <Route path="/appointments/:id" element={<ProtectedRoute><AppointmentDetail /></ProtectedRoute>} />
         <Route path="/admissions" element={<ProtectedRoute><Admissions /></ProtectedRoute>} />
         <Route path="/billing" element={<ProtectedRoute><Billing /></ProtectedRoute>} />
+        <Route path="/billing/revenue-report" element={<AdminRoute><RevenueReport /></AdminRoute>} />
+        <Route path="/billing/invoices/:id" element={<ProtectedRoute><InvoiceDetail /></ProtectedRoute>} />
         <Route path="/pharmacy" element={<ProtectedRoute><Pharmacy /></ProtectedRoute>} />
         <Route path="/laboratory" element={<ProtectedRoute><Laboratory /></ProtectedRoute>} />
         <Route path="/inventory" element={<ProtectedRoute><Inventory /></ProtectedRoute>} />

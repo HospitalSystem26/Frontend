@@ -31,6 +31,10 @@ const Registration: React.FC = () => {
         setError('Please fill out all fields.');
         return;
       }
+      if (username.trim().length < 3 || username.trim().length > 50) {
+        setError('Full name must be between 3 and 50 characters.');
+        return;
+      }
       setError('');
       setStep(2);
     } else if (step === 2) {
@@ -48,6 +52,10 @@ const Registration: React.FC = () => {
   const handleSubmit = async () => {
     if (!password) {
       setError('Password is required.');
+      return;
+    }
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.');
       return;
     }
     setError('');

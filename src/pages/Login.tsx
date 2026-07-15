@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Mail, Lock, Eye, EyeOff, Plus } from 'lucide-react';
-import { AUTH_API } from '../services/api';
-import { useAuth } from '../hooks/useAuth';
+import { AUTH_API, parseApiError } from '../services/api';
+import { useAuth, AccountNotVerifiedError } from '../hooks/useAuth';
 
 const BRAND = '#010211';
 const ACCENT = '#6FFBBE';
@@ -25,6 +25,13 @@ const Login: React.FC = () => {
       await login(email, password);
       navigate('/home');
     } catch (err: any) {
+      if (err instanceof AccountNotVerifiedError) {
+        // Account exists and the password was correct — it just needs email
+        // verification. Send them straight to the OTP screen instead of
+        // leaving them stuck on a generic error.
+        navigate('/verify-otp', { state: { email } });
+        return;
+      }
       setError(err.message || 'Login failed');
     } finally {
       setIsLoading(false);
@@ -45,8 +52,7 @@ const Login: React.FC = () => {
         body: JSON.stringify({ email }),
       });
       if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.message || 'Failed to initiate password reset');
+        throw new Error(await parseApiError(response, 'Failed to initiate password reset'));
       }
       navigate('/reset-password-otp', { state: { email } });
     } catch (err: any) {

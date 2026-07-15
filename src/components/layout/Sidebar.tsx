@@ -2,7 +2,8 @@ import React, { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Users, UserCheck, Calendar, BedDouble, CreditCard,
-  Pill, FlaskConical, Package, UserCog, BarChart3, Settings, Plus, X
+  Pill, FlaskConical, Package, UserCog, BarChart3, Settings, Plus, X,
+  Sparkles, Stethoscope,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useSidebar } from '../../context/SidebarContext';
@@ -29,6 +30,7 @@ const sharedMainNav: NavItem[] = [
   { label: 'Pharmacy', icon: Pill, path: '/pharmacy' },
   { label: 'Laboratory', icon: FlaskConical, path: '/laboratory' },
   { label: 'Inventory', icon: Package, path: '/inventory' },
+  { label: 'AI Tools', icon: Sparkles, path: '/doctors/ai-tools' },
 ];
 
 const sharedBottomNav: NavSection = {
@@ -50,15 +52,30 @@ const doctorMainNav: NavItem[] = [
   ...sharedMainNav,
 ];
 
+// Patients only see what's relevant to them — no staff/admin-side tools.
+const patientMainNav: NavItem[] = [
+  { label: 'My Appointments', icon: Calendar, path: '/appointments' },
+  { label: 'Find a Doctor', icon: UserCheck, path: '/doctors' },
+  { label: 'Symptom Checker', icon: Stethoscope, path: '/symptom-checker' },
+  { label: 'My Billing', icon: CreditCard, path: '/billing' },
+];
+
+const patientBottomNav: NavSection = {
+  items: [
+    { label: 'Settings', icon: Settings, path: '/settings' },
+  ],
+};
+
 const Sidebar: React.FC = () => {
   const location = useLocation();
   const { role } = useAuth();
   const { isOpen, close } = useSidebar();
 
   const isDoctor = role === 'doctor';
+  const isPatient = role === 'patient';
 
-  const mainNav = isDoctor ? doctorMainNav : adminMainNav;
-  const bottomNav = sharedBottomNav;
+  const mainNav = isPatient ? patientMainNav : isDoctor ? doctorMainNav : adminMainNav;
+  const bottomNav = isPatient ? patientBottomNav : sharedBottomNav;
 
   // Active check — also highlight /doctor-dashboard when on that route
   const isActive = (path: string) => location.pathname === path;

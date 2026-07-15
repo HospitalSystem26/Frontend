@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { User, Mail, Lock, Plus, ArrowLeft } from 'lucide-react';
-import { AUTH_API, authFetch } from '../services/api';
+import { AUTH_API, parseApiError } from '../services/api';
 
 const BRAND = '#010211';
 const ACCENT = '#6FFBBE';
@@ -39,21 +39,18 @@ const BootstrapAdmin: React.FC = () => {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ username, email, password }),
+        // NOTE: RegisterRequest.role is @NotNull, and the request body is validated
+        // before AuthService.bootstrapAdmin() ever runs (which then always assigns
+        // ADMIN server-side regardless of what's sent here). Omitting this field
+        // fails validation before the endpoint's own bootstrap logic is reached.
+        body: JSON.stringify({ username, email, password, role: 'ADMIN' }),
       });
 
       if (!response.ok) {
         if (response.status === 403) {
            throw new Error('An admin account already exists on this system. Please log in, or contact your admin for staff account creation.');
         }
-        let msg = 'Failed to create initial admin account.';
-        try {
-           const errData = await response.json();
-           msg = errData.message || msg;
-        } catch (e) {
-           // ignore
-        }
-        throw new Error(msg);
+        throw new Error(await parseApiError(response, 'Failed to create initial admin account.'));
       }
       
       setSuccess('Initial admin account created successfully. Redirecting to login...');

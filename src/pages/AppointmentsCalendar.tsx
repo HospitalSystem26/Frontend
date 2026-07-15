@@ -1,41 +1,94 @@
-import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight, Filter } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, Loader2, Video, MapPin } from 'lucide-react';
 import MainLayout from '../layouts/MainLayout';
+import { useAuth } from '../hooks/useAuth';
+import { APPOINTMENT_API, authFetch } from '../services/api';
+import { ApiResponse, SpringPage, BackendAppointment, BackendAppointmentStatus } from '../types';
 
-const statusLegend = [
+const statusColor: Record<BackendAppointmentStatus, string> = {
+  PENDING: 'bg-purple-400',
+  CONFIRMED: 'bg-green-500',
+  COMPLETED: 'bg-teal-500',
+  CANCELLED: 'bg-red-400',
+  NO_SHOW: 'bg-gray-400',
+  RESCHEDULED: 'bg-blue-500',
+};
+
+const statusLegend: { color: string; label: string }[] = [
   { color: 'bg-green-500', label: 'Confirmed' },
   { color: 'bg-purple-400', label: 'Pending' },
   { color: 'bg-teal-500', label: 'Completed' },
-  { color: 'bg-blue-500', label: 'In-Progress' },
+  { color: 'bg-blue-500', label: 'Rescheduled' },
+  { color: 'bg-red-400', label: 'Cancelled' },
+  { color: 'bg-gray-400', label: 'No-Show' },
 ];
 
-const onCallDoctors = [
-  { name: 'Dr. James Wilson', specialty: 'Neurology', slots: 12, online: true },
-  { name: 'Dr. Elena Rodriguez', specialty: 'Pediatrics', slots: 8, online: true },
-  { name: 'Dr. Marcus Thorne', specialty: 'Orthopedics', slots: 3, online: false },
-];
+/** Monday-start week containing `d`. */
+const startOfWeek = (d: Date) => {
+  const date = new Date(d);
+  const day = date.getDay(); // 0=Sun..6=Sat
+  const diff = (day === 0 ? -6 : 1) - day;
+  date.setDate(date.getDate() + diff);
+  date.setHours(0, 0, 0, 0);
+  return date;
+};
 
-const calendarEvents = [
-  { day: 'MON', date: '09', events: [{ name: 'Arthur Morgan', type: 'Cardiology Checkup', time: '08:15 - 09:45', color: 'bg-teal-500' }] },
-  { day: 'TUE', date: '10', events: [{ name: 'Benjamin Sisko', type: 'MRI Prep & Scan', time: '10:15 - 13:00', color: 'bg-blue-500' }] },
-  { day: 'WED', date: '11', events: [{ name: 'Jean-Luc Picard', type: 'Follow-up Lab', time: '09:15 - 09:45', color: 'bg-purple-400' }] },
-  { day: 'THU', date: '12', events: [{ name: 'Ellen Ripley', type: 'Routine Consultation', time: '08:30 - 09:15', color: 'bg-teal-500' }] },
-  { day: 'FRI', date: '13', events: [] },
-  { day: 'SAT', date: '14', events: [] },
-  { day: 'SUN', date: '15', events: [] },
-];
-
-const timeSlots = ['08:00 AM', '09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM'];
+const fmtISO = (d: Date) => d.toISOString().slice(0, 10);
+const dayLabels = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 
 const AppointmentsCalendar: React.FC = () => {
-  const [calView, setCalView] = useState<'Week' | 'Day'>('Week');
+  const { role } = useAuth();
+  const [anchor, setAnchor] = useState(() => new Date());
+  const [appointments, setAppointments] = useState<BackendAppointment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  const weekStart = useMemo(() => startOfWeek(anchor), [anchor]);
+  const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(weekStart);
+    d.setDate(d.getDate() + i);
+    return d;
+  }), [weekStart]);
+
+  const endpointForRole = () => {
+    if (role === 'patient') return `${APPOINTMENT_API}/api/v1/appointments/my-appointments?page=0&size=100`;
+    if (role === 'doctor') return `${APPOINTMENT_API}/api/v1/appointments/doctor/my-appointments?page=0&size=100`;
+    return `${APPOINTMENT_API}/api/v1/appointments/admin/all?page=0&size=200`;
+  };
+
+  const fetchAppointments = async () => {
+    setLoading(true);
+    setError(false);
+    try {
+      const res: ApiResponse<SpringPage<BackendAppointment>> = await authFetch(endpointForRole());
+      setAppointments(res.data.content);
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { fetchAppointments(); /* eslint-disable-next-line */ }, [role]);
+
+  const todayISO = fmtISO(new Date());
+
+  const onCallToday = useMemo(() => {
+    const map = new Map<string, { name: string; specialty: string; count: number }>();
+    appointments
+      .filter(a => a.appointmentDate === todayISO && a.status !== 'CANCELLED')
+      .forEach(a => {
+        const existing = map.get(a.doctorId);
+        if (existing) existing.count += 1;
+        else map.set(a.doctorId, { name: a.doctorName, specialty: a.doctorSpecialty, count: 1 });
+      });
+    return Array.from(map.values());
+  }, [appointments, todayISO]);
 
   return (
-    <MainLayout searchPlaceholder="Search appointments, patients..." darkSidebar>
+    <MainLayout searchPlaceholder="Search appointments, patients...">
       <div className="flex flex-col lg:flex-row h-full">
-        {/* Left sidebar panel — sits above the calendar on mobile, beside it on desktop */}
         <div className="w-full lg:w-64 bg-white border-b lg:border-b-0 lg:border-r border-gray-100 flex flex-col p-4 sm:p-5 flex-shrink-0 lg:overflow-y-auto">
-          {/* Status Legend */}
           <div className="mb-6">
             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-3">Status Legend</p>
             <div className="flex flex-wrap lg:flex-col gap-x-4 gap-y-2">
@@ -48,123 +101,82 @@ const AppointmentsCalendar: React.FC = () => {
             </div>
           </div>
 
-          {/* On-Call Today */}
-          <div className="mb-6">
+          <div>
             <div className="flex items-center justify-between mb-3">
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">On-Call Today</p>
-              <span className="px-2 py-0.5 bg-green-100 text-green-700 text-[10px] font-bold rounded-full">4 Online</span>
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">On Duty Today</p>
+              <span className="px-2 py-0.5 bg-green-100 text-green-700 text-[10px] font-bold rounded-full">{onCallToday.length}</span>
             </div>
             <div className="space-y-3">
-              {onCallDoctors.map((doc, i) => (
+              {onCallToday.length === 0 && <p className="text-xs text-gray-400">No appointments scheduled today.</p>}
+              {onCallToday.map((doc, i) => (
                 <div key={i} className="flex items-center gap-2.5">
-                  <div className="relative flex-shrink-0">
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-200 to-blue-400 flex items-center justify-center">
-                      <span className="text-xs font-bold text-white">{doc.name.split(' ')[1][0]}</span>
-                    </div>
-                    <span className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${doc.online ? 'bg-green-500' : 'bg-gray-300'}`}></span>
+                  <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-200 to-blue-400 flex items-center justify-center flex-shrink-0">
+                    <span className="text-xs font-bold text-white">{doc.name.split(' ').map(p => p[0]).slice(0, 2).join('')}</span>
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-gray-900 truncate">{doc.name}</p>
-                    <p className="text-xs text-gray-400">{doc.specialty} • {doc.slots} Slots</p>
+                    <p className="text-xs text-gray-400">{doc.specialty} • {doc.count} appt{doc.count !== 1 ? 's' : ''}</p>
                   </div>
                 </div>
               ))}
-            </div>
-          </div>
-
-          {/* Weekly Utilization */}
-          <div className="bg-green-50 rounded-xl p-4">
-            <p className="text-[10px] font-bold text-green-600 uppercase tracking-wider mb-3">Weekly Utilization</p>
-            <div className="flex items-end gap-1 h-16 mb-3">
-              {[40, 60, 75, 90, 80, 50, 45].map((h, i) => (
-                <div key={i} className="flex-1 rounded-t-sm bg-green-300" style={{ height: `${h}%` }}>
-                  <div className="w-full rounded-t-sm bg-green-500" style={{ height: `${h * 0.6}%` }} />
-                </div>
-              ))}
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-bold text-gray-800">84% Capacity</span>
-              <span className="text-xs font-semibold text-green-600">+12% vs last week</span>
             </div>
           </div>
         </div>
 
-        {/* Calendar main area */}
         <div className="flex-1 overflow-auto p-4 sm:p-6">
-          {/* Calendar header */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
-            <div className="flex items-baseline gap-2 sm:block">
-              <h2 className="text-xl sm:text-2xl font-bold text-gray-900">September</h2>
-              <h2 className="text-xl sm:text-2xl font-bold text-gray-900">2024</h2>
-            </div>
+            <h2 className="text-xl sm:text-2xl font-bold text-gray-900">
+              {weekStart.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+            </h2>
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-              <div className="flex gap-1">
-                {(['Week', 'Day'] as const).map(v => (
-                  <button
-                    key={v}
-                    onClick={() => setCalView(v)}
-                    className={`px-3 sm:px-4 py-2 rounded-lg text-sm font-semibold transition-all ${calView === v ? 'bg-gray-900 text-white' : 'text-gray-500 hover:bg-gray-100'}`}
-                  >
-                    {v}
-                  </button>
-                ))}
-              </div>
-              <button className="p-2 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"><ChevronLeft className="w-4 h-4 text-gray-500" /></button>
-              <button className="px-3 sm:px-4 py-2 border border-gray-200 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors">TODAY</button>
-              <button className="p-2 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"><ChevronRight className="w-4 h-4 text-gray-500" /></button>
-              <button className="flex items-center gap-2 px-3 sm:px-4 py-2 border border-gray-200 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors">
-                <Filter className="w-4 h-4" /> <span className="hidden sm:inline">Filter</span>
-              </button>
+              <button onClick={() => setAnchor(d => { const n = new Date(d); n.setDate(n.getDate() - 7); return n; })} className="p-2 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"><ChevronLeft className="w-4 h-4 text-gray-500" /></button>
+              <button onClick={() => setAnchor(new Date())} className="px-3 sm:px-4 py-2 border border-gray-200 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors">TODAY</button>
+              <button onClick={() => setAnchor(d => { const n = new Date(d); n.setDate(n.getDate() + 7); return n; })} className="p-2 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"><ChevronRight className="w-4 h-4 text-gray-500" /></button>
             </div>
           </div>
 
-          {/* Calendar grid — scrolls horizontally on narrow screens so the week stays intact */}
-          <div className="bg-white rounded-xl border border-gray-100 overflow-x-auto">
-            <div className="min-w-[720px]">
-              {/* Day headers */}
-              <div className="grid grid-cols-8 border-b border-gray-100">
-                <div className="p-3"></div>
-                {calendarEvents.map(({ day, date }) => (
-                  <div key={date} className={`p-3 text-center border-l border-gray-100 ${date === '11' ? 'bg-[#010211]' : ''}`}>
-                    <p className={`text-[10px] font-bold uppercase ${date === '11' ? 'text-blue-200' : 'text-gray-400'}`}>{day}</p>
-                    <p className={`text-lg font-bold ${date === '11' ? 'text-white' : 'text-gray-700'}`}>{date}</p>
-                  </div>
-                ))}
-              </div>
+          {loading && <div className="flex items-center justify-center py-20"><Loader2 className="w-6 h-6 text-gray-400 animate-spin" /></div>}
+          {error && !loading && (
+            <div className="bg-white rounded-xl border border-gray-100 py-16 flex flex-col items-center text-center px-6">
+              <p className="text-sm text-red-500 font-medium">Failed to load appointments.</p>
+              <p className="text-xs text-gray-400 mt-1">Check that the Appointment Service is running on port 8084.</p>
+            </div>
+          )}
 
-              {/* Time slots */}
-              {timeSlots.map((time) => (
-                <div key={time} className="grid grid-cols-8 border-b border-gray-50 min-h-[80px]">
-                  <div className="p-3 text-xs font-medium text-gray-400 flex items-start pt-3">{time}</div>
-                  {calendarEvents.map(({ date, events, day }) => {
-                    const event = events.find(e => {
-                      const startHour = parseInt(e.time.split(':')[0]);
-                      const slotHour = parseInt(time.split(':')[0]);
-                      return startHour === slotHour || (time === '08:00 AM' && startHour === 8) || (time === '10:00 AM' && startHour === 10) || (time === '09:00 AM' && startHour === 9);
-                    });
-                    return (
-                      <div key={date} className="border-l border-gray-100 p-1.5 relative">
-                        {event && time === `0${parseInt(event.time.split(':')[0])}:00 AM`.replace('010', '10') && (
-                          <div className={`${event.color} rounded-lg p-2 text-white h-full min-h-[60px]`}>
-                            <p className="text-xs font-bold leading-tight">{event.name}</p>
-                            <p className="text-[10px] opacity-80 mt-0.5">{event.type}</p>
-                            <p className="text-[10px] opacity-70 mt-1 flex items-center gap-0.5">⏰ {event.time}</p>
-                          </div>
-                        )}
-                        {/* Current time indicator on WED */}
-                        {date === '11' && time === '09:00 AM' && (
-                          <div className="absolute left-0 right-0 top-1/2 flex items-center">
-                            <div className="w-2.5 h-2.5 rounded-full bg-red-500 -ml-1.5 flex-shrink-0"></div>
-                            <div className="flex-1 h-px bg-red-400"></div>
-                          </div>
-                        )}
+          {!loading && !error && (
+            <div className="bg-white rounded-xl border border-gray-100 overflow-x-auto">
+              <div className="min-w-[900px] grid grid-cols-7">
+                {weekDays.map((d, i) => {
+                  const iso = fmtISO(d);
+                  const isToday = iso === todayISO;
+                  const dayAppts = appointments
+                    .filter(a => a.appointmentDate === iso)
+                    .sort((a, b) => a.startTime.localeCompare(b.startTime));
+                  return (
+                    <div key={iso} className="border-l border-gray-100 first:border-l-0 flex flex-col min-h-[420px]">
+                      <div className={`p-3 text-center border-b border-gray-100 ${isToday ? 'bg-[#010211]' : ''}`}>
+                        <p className={`text-[10px] font-bold uppercase ${isToday ? 'text-[#6FFBBE]' : 'text-gray-400'}`}>{dayLabels[i]}</p>
+                        <p className={`text-lg font-bold ${isToday ? 'text-white' : 'text-gray-700'}`}>{d.getDate()}</p>
                       </div>
-                    );
-                  })}
-                </div>
-              ))}
+                      <div className="p-2 space-y-2 flex-1 overflow-y-auto">
+                        {dayAppts.length === 0 && <p className="text-[11px] text-gray-300 text-center pt-4">No appointments</p>}
+                        {dayAppts.map(appt => (
+                          <div key={appt.id} className={`${statusColor[appt.status]} rounded-lg p-2 text-white`}>
+                            <p className="text-xs font-bold leading-tight truncate">{role === 'doctor' || role === 'admin' ? appt.patientName : appt.doctorName}</p>
+                            <p className="text-[10px] opacity-80 mt-0.5 truncate">{appt.reason}</p>
+                            <p className="text-[10px] opacity-90 mt-1 flex items-center gap-1">
+                              {appt.type === 'TELEMEDICINE' ? <Video className="w-3 h-3" /> : <MapPin className="w-3 h-3" />}
+                              {appt.startTime.slice(0, 5)}–{appt.endTime.slice(0, 5)}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </MainLayout>

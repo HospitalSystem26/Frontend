@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Plus, Mail, ArrowLeft, RefreshCw } from 'lucide-react';
-import { AUTH_API } from '../services/api';
+import { AUTH_API, parseApiError } from '../services/api';
 import OtpInput from '../components/OtpInput';
 
 const BRAND = '#010211';
@@ -62,8 +62,7 @@ const VerifyOtp: React.FC = () => {
       });
 
       if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.message || 'Verification failed.');
+        throw new Error(await parseApiError(response, 'Verification failed.'));
       }
 
       setSuccess('Your email has been verified! Redirecting to login...');
@@ -88,8 +87,7 @@ const VerifyOtp: React.FC = () => {
         body: JSON.stringify({ email }),
       });
       if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.message || 'Failed to resend code.');
+        throw new Error(await parseApiError(response, 'Failed to resend code.'));
       }
       setResendMsg('A new code has been sent to your email.');
       setOtp(['', '', '', '', '', '']);

@@ -1,40 +1,124 @@
 export const AUTH_API = 'http://localhost:8081';
 export const PHARMACY_API = 'http://localhost:8082';
 export const LAB_API = 'http://localhost:8083';
+export const APPOINTMENT_API = 'http://localhost:8086';
+export const DOCTOR_API = 'http://localhost:8085';
+export const BILLING_API = 'http://localhost:8087';
 
-export const getAuthToken = () => sessionStorage.getItem('token');
-export const setAuthToken = (token: string) => sessionStorage.setItem('token', token);
-export const removeAuthToken = () => sessionStorage.removeItem('token');
+const TOKEN_KEY = 'token';
+const REFRESH_TOKEN_KEY = 'refreshToken';
+
+// ── Token helpers ─────────────────────────────────────────────────────────
+export const getAuthToken = () => sessionStorage.getItem(TOKEN_KEY);
+export const getRefreshToken = () => sessionStorage.getItem(REFRESH_TOKEN_KEY);
+
+/** Stores both tokens returned by /auth/login, /auth/refresh, etc. */
+export const setAuthTokens = (accessToken: string, refreshToken?: string) => {
+  sessionStorage.setItem(TOKEN_KEY, accessToken);
+  if (refreshToken) sessionStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+};
+
+export const removeAuthTokens = () => {
+  sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(REFRESH_TOKEN_KEY);
+};
 
 /**
- * A thin wrapper around fetch that attaches the Authorization header
- * and throws on non-ok HTTP responses.
+ * Reads the backend's ApiErrorResponse shape:
+ * { status, error, message, timestamp, validationErrors? }
+ * and returns the most useful message to show a user — field-level
+ * validation errors if present (the generic top-level message on those
+ * is just "One or more fields failed validation", which isn't useful on
+ * its own), otherwise the top-level message, otherwise a fallback.
+ */
+export const parseApiError = async (response: Response, fallback: string): Promise<string> => {
+  try {
+    const data = await response.json();
+    if (data.validationErrors && Object.keys(data.validationErrors).length > 0) {
+      return Object.values(data.validationErrors).join(' ');
+    }
+    return data.message || fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+// ── Token refresh (single-flight — concurrent 401s share one refresh call) ─
+let refreshPromise: Promise<string | null> | null = null;
+
+const performRefresh = async (): Promise<string | null> => {
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) return null;
+
+  try {
+    const response = await fetch(`${AUTH_API}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+    if (!response.ok) return null;
+
+    const data = await response.json();
+    setAuthTokens(data.accessToken, data.refreshToken);
+    return data.accessToken as string;
+  } catch {
+    return null;
+  }
+};
+
+const refreshAccessToken = (): Promise<string | null> => {
+  if (!refreshPromise) {
+    refreshPromise = performRefresh().finally(() => {
+      refreshPromise = null;
+    });
+  }
+  return refreshPromise;
+};
+
+const forceLogout = () => {
+  removeAuthTokens();
+  if (window.location.pathname !== '/') {
+    window.location.href = '/';
+  }
+};
+
+/**
+ * A thin wrapper around fetch that attaches the Authorization header,
+ * transparently refreshes an expired access token once on a 401, and
+ * throws on non-ok HTTP responses (using parseApiError for a useful message).
  */
 export const authFetch = async (url: string, options: RequestInit = {}) => {
-  const token = getAuthToken();
-  const headers = {
-    'Content-Type': 'application/json',
-    ...options.headers,
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  const isAuthEndpoint = url.includes('/auth/refresh') || url.includes('/auth/login');
+
+  const doFetch = async (): Promise<Response> => {
+    const token = getAuthToken();
+    const headers = {
+      'Content-Type': 'application/json',
+      ...options.headers,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+    return fetch(url, { ...options, headers });
   };
 
-  const response = await fetch(url, { ...options, headers });
-  
-  if (!response.ok) {
-    let errorMessage = `HTTP Error ${response.status}`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.message || errorMessage;
-    } catch (e) {
-      // Not JSON
+  let response = await doFetch();
+
+  if (response.status === 401 && !isAuthEndpoint && getRefreshToken()) {
+    const newToken = await refreshAccessToken();
+    if (newToken) {
+      response = await doFetch(); // retry once with the refreshed token
+    } else {
+      forceLogout();
+      throw new Error('Your session has expired. Please log in again.');
     }
-    throw new Error(errorMessage);
   }
-  
-  // Return null on 204 No Content
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, `HTTP Error ${response.status}`));
+  }
+
   if (response.status === 204) {
     return null;
   }
-  
+
   return response.json();
 };
