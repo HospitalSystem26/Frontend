@@ -185,7 +185,7 @@ const Billing: React.FC = () => {
           {error && !loading && (
             <div className="py-16 flex flex-col items-center text-center">
               <p className="text-sm text-red-500 font-medium">Failed to load invoices.</p>
-              <p className="text-xs text-gray-400 mt-1">Check that the Billing Service is running on port 8086.</p>
+              <p className="text-xs text-gray-400 mt-1">Check that the Billing Service is running on port 8087.</p>
             </div>
           )}
           {!loading && !error && filtered.length === 0 && (

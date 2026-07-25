@@ -1,9 +1,13 @@
 export const AUTH_API = import.meta.env.VITE_AUTH_API_URL || 'http://localhost:8081';
-export const APPOINTMENT_API = import.meta.env.VITE_APPOINTMENT_API_URL || 'http://localhost:8084';
+export const PHARMACY_API = import.meta.env.VITE_PHARMACY_API_URL || 'http://localhost:8082';
+export const LAB_API = import.meta.env.VITE_LAB_API_URL || 'http://localhost:8083';
+export const PATIENT_API = import.meta.env.VITE_PATIENT_API_URL || 'http://localhost:8084';
 export const DOCTOR_API = import.meta.env.VITE_DOCTOR_API_URL || 'http://localhost:8085';
-export const BILLING_API = import.meta.env.VITE_BILLING_API_URL || 'http://localhost:8086';
-export const PHARMACY_API = import.meta.env.VITE_PHARMACY_API_URL || 'http://localhost:8087';
-export const LAB_API = import.meta.env.VITE_LAB_API_URL || 'http://localhost:8088';
+export const APPOINTMENT_API = import.meta.env.VITE_APPOINTMENT_API_URL || 'http://localhost:8086';
+export const BILLING_API = import.meta.env.VITE_BILLING_API_URL || 'http://localhost:8087';
+export const NOTIFICATION_API = import.meta.env.VITE_NOTIFICATION_API_URL || 'http://localhost:8088';
+export const ADMISSIONS_API = import.meta.env.VITE_ADMISSIONS_API_URL || 'http://localhost:8089';
+export const INVENTORY_API = import.meta.env.VITE_INVENTORY_API_URL || 'http://localhost:8090';
 
 const TOKEN_KEY = 'token';
 const REFRESH_TOKEN_KEY = 'refreshToken';

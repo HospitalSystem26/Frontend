@@ -298,7 +298,7 @@ const InvoiceDetail: React.FC = () => {
         {error && !loading && (
           <div className="bg-white rounded-xl border border-gray-100 py-16 flex flex-col items-center text-center px-6">
             <p className="text-sm text-red-500 font-medium">Failed to load this invoice.</p>
-            <p className="text-xs text-gray-400 mt-1">Check that the Billing Service is running on port 8086.</p>
+            <p className="text-xs text-gray-400 mt-1">Check that the Billing Service is running on port 8087.</p>
           </div>
         )}
 

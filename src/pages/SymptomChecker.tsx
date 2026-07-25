@@ -110,7 +110,7 @@ const SymptomChecker: React.FC = () => {
 
         {error && (
           <div className="bg-white rounded-xl border border-gray-100 p-5 mb-4">
-            <p className="text-sm text-red-500">Failed to get a recommendation. Check that the Appointment Service (8084) and Doctor Service (8085) are running and try again.</p>
+            <p className="text-sm text-red-500">Failed to get a recommendation. Check that the Appointment Service (8086) and Doctor Service (8085) are running and try again.</p>
           </div>
         )}
 
