@@ -1,9 +1,43 @@
-export const AUTH_API = 'http://localhost:8081';
-export const PHARMACY_API = 'http://localhost:8082';
-export const LAB_API = 'http://localhost:8083';
-export const APPOINTMENT_API = 'http://localhost:8086';
-export const DOCTOR_API = 'http://localhost:8085';
-export const BILLING_API = 'http://localhost:8087';
+// ── API Base URLs ──────────────────────────────────────────────────────────
+//
+// In LOCAL DEVELOPMENT:  each service runs on its own port (localhost:808x)
+//                        → set via .env.development (or defaults below)
+//
+// In PRODUCTION (EKS):   all services sit behind a single AWS ALB.
+//                        Every constant resolves to the same ALB base URL.
+//                        The Ingress routes requests to the right service
+//                        based on the URL path (e.g. /auth/*, /api/v1/appointments/*)
+//                        → set VITE_API_BASE_URL at Docker build time:
+//                          docker build --build-arg VITE_API_BASE_URL=http://<ALB_URL> .
+//
+// ⚠️  Vite bakes these values into the JS bundle at build time.
+//     Never put secrets here — only base URLs.
+// ──────────────────────────────────────────────────────────────────────────
+
+const getApiUrl = (fallbackPortUrl: string): string => {
+  if (import.meta.env.VITE_API_BASE_URL) {
+    return import.meta.env.VITE_API_BASE_URL;
+  }
+  if (typeof window !== 'undefined') {
+    // In browser: if not running on local Vite dev server port 5173 or 3000,
+    // use relative path "" so requests route through Nginx proxy / Ingress
+    if (window.location.port !== '5173' && window.location.port !== '3000') {
+      return '';
+    }
+  }
+  return fallbackPortUrl;
+};
+
+export const AUTH_API         = getApiUrl(import.meta.env.VITE_AUTH_API         ?? 'http://localhost:8081');
+export const PHARMACY_API     = getApiUrl(import.meta.env.VITE_PHARMACY_API     ?? 'http://localhost:8082');
+export const LAB_API          = getApiUrl(import.meta.env.VITE_LAB_API          ?? 'http://localhost:8083');
+export const PATIENT_API      = getApiUrl(import.meta.env.VITE_PATIENT_API      ?? 'http://localhost:8084');
+export const DOCTOR_API       = getApiUrl(import.meta.env.VITE_DOCTOR_API       ?? 'http://localhost:8085');
+export const APPOINTMENT_API  = getApiUrl(import.meta.env.VITE_APPOINTMENT_API  ?? 'http://localhost:8086');
+export const BILLING_API      = getApiUrl(import.meta.env.VITE_BILLING_API      ?? 'http://localhost:8087');
+export const NOTIFICATION_API = getApiUrl(import.meta.env.VITE_NOTIFICATION_API ?? 'http://localhost:8088');
+export const ADMISSIONS_API   = getApiUrl(import.meta.env.VITE_ADMISSIONS_API   ?? 'http://localhost:8089');
+export const INVENTORY_API    = getApiUrl(import.meta.env.VITE_INVENTORY_API    ?? 'http://localhost:8090');
 
 const TOKEN_KEY = 'token';
 const REFRESH_TOKEN_KEY = 'refreshToken';
