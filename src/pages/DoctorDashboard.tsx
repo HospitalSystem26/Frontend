@@ -1,17 +1,38 @@
-import React, { useState } from 'react';
-import { Download, Plus, ChevronRight, MoreHorizontal, FileText, ChevronDown, Check } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Download, Plus, ChevronRight, MoreHorizontal, FileText, ChevronDown, Check, Loader2 } from 'lucide-react';
 import MainLayout from '../layouts/MainLayout';
 import StatusBadge from '../components/common/StatusBadge';
-import { mockDoctorSchedule } from '../data/mockData';
+import { useAuth } from '../hooks/useAuth';
+import { APPOINTMENT_API, authFetch } from '../services/api';
+import { ApiResponse, SpringPage, BackendAppointment } from '../types';
 
-const assignedPatients = [
-  { name: 'Arthur Morgan', id: '#MS-4421' },
-  { name: 'Sarah Jenkins', id: '#MS-8812' },
-  { name: 'David Miller', id: '#MS-1109' },
-  { name: 'Priya Nair', id: '#MS-2207' },
-  { name: 'Owen Bennett', id: '#MS-3364' },
-  { name: 'Lucia Alvarez', id: '#MS-9081' },
-];
+/** Map backend appointment status to a display-friendly status for StatusBadge */
+const mapStatus = (status: string): string => {
+  switch (status) {
+    case 'CONFIRMED': return 'Checked In';
+    case 'PENDING': return 'Waiting';
+    case 'CANCELLED': return 'Cancelled';
+    case 'COMPLETED': return 'Checked In';
+    case 'NO_SHOW': return 'Priority';
+    default: return 'Waiting';
+  }
+};
+
+/** Format "09:00:00" → "09:00 AM" */
+const formatTime = (time: string): string => {
+  const [h, m] = time.split(':').map(Number);
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const hour12 = h % 12 || 12;
+  return `${String(hour12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`;
+};
+
+interface ScheduleItem {
+  time: string;
+  patientName: string;
+  type: string;
+  room: string;
+  status: 'Checked In' | 'Waiting' | 'Priority';
+}
 
 const pendingConsultations = [
   { patient: 'Liam Taylor', type: 'Post-Surgical Review', status: 'In Progress' as const, urgency: 'High' as const },
@@ -23,9 +44,56 @@ const urgencyOptions = ['All', 'High', 'Medium', 'Low'] as const;
 type Urgency = typeof urgencyOptions[number];
 
 const DoctorDashboard: React.FC = () => {
+  const { user } = useAuth();
   const [scheduleView, setScheduleView] = useState<'List View' | 'Timeline'>('List View');
   const [urgencyFilter, setUrgencyFilter] = useState<Urgency>('All');
   const [urgencyMenuOpen, setUrgencyMenuOpen] = useState(false);
+
+  const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
+  const [assignedPatients, setAssignedPatients] = useState<{ name: string; id: string }[]>([]);
+  const [scheduleLoading, setScheduleLoading] = useState(true);
+  const [scheduleError, setScheduleError] = useState(false);
+  const [totalAppointments, setTotalAppointments] = useState(0);
+
+  useEffect(() => {
+    const fetchSchedule = async () => {
+      setScheduleLoading(true);
+      setScheduleError(false);
+      try {
+        const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+        const res: ApiResponse<SpringPage<BackendAppointment>> = await authFetch(
+          `${APPOINTMENT_API}/api/v1/appointments?date=${today}&page=0&size=20`
+        );
+        const appointments = res.data.content;
+        setTotalAppointments(res.data.totalElements);
+
+        const mapped: ScheduleItem[] = appointments.map(a => ({
+          time: formatTime(a.startTime),
+          patientName: a.patientName,
+          type: `${a.reason || a.doctorSpecialty} ${a.type === 'TELEMEDICINE' ? '(Tele)' : ''}`.trim(),
+          room: '',
+          status: mapStatus(a.status) as ScheduleItem['status'],
+        }));
+        setSchedule(mapped);
+
+        // Build unique assigned patients from today's appointments
+        const seen = new Set<string>();
+        const patients: { name: string; id: string }[] = [];
+        appointments.forEach(a => {
+          if (!seen.has(a.patientId)) {
+            seen.add(a.patientId);
+            patients.push({ name: a.patientName, id: `#${a.patientId.split('-')[0]}` });
+          }
+        });
+        setAssignedPatients(patients);
+      } catch {
+        setScheduleError(true);
+      } finally {
+        setScheduleLoading(false);
+      }
+    };
+    fetchSchedule();
+  }, []);
 
   const filteredConsultations = pendingConsultations.filter(
     c => urgencyFilter === 'All' || c.urgency === urgencyFilter
@@ -34,14 +102,27 @@ const DoctorDashboard: React.FC = () => {
   const timelineDotColor = (status: string) =>
     status === 'Checked In' ? 'bg-green-500' : status === 'Waiting' ? 'bg-purple-500' : 'bg-red-500';
 
+  const greeting = (() => {
+    const h = new Date().getHours();
+    if (h < 12) return 'Good Morning';
+    if (h < 17) return 'Good Afternoon';
+    return 'Good Evening';
+  })();
+
+  const displayName = user?.name
+    ? (user.name.toLowerCase().startsWith('dr') ? user.name : `Dr. ${user.name}`)
+    : 'Doctor';
+
   return (
     <MainLayout searchPlaceholder="Search patients, records, or labs..." darkSidebar>
       <div className="p-4 sm:p-6">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-6">
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Good Morning, Dr. Smith</h1>
-            <p className="text-sm text-gray-500 mt-1">You have 12 appointments today and 4 pending lab reviews.</p>
+            <h1 className="text-xl sm:text-2xl font-bold text-gray-900">{greeting}, {displayName}</h1>
+            <p className="text-sm text-gray-500 mt-1">
+              {scheduleLoading ? 'Loading your schedule…' : `You have ${totalAppointments} appointment${totalAppointments !== 1 ? 's' : ''} today.`}
+            </p>
           </div>
           <div className="flex items-center gap-3">
             <button className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 border border-gray-200 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-all">
@@ -75,9 +156,29 @@ const DoctorDashboard: React.FC = () => {
                 </div>
               </div>
 
-              {scheduleView === 'List View' ? (
+              {scheduleLoading && (
+                <div className="flex items-center justify-center py-12">
+                  <Loader2 className="w-6 h-6 text-gray-400 animate-spin" />
+                </div>
+              )}
+
+              {scheduleError && !scheduleLoading && (
+                <div className="py-12 flex flex-col items-center text-center">
+                  <p className="text-sm text-red-500 font-medium">Failed to load schedule.</p>
+                  <p className="text-xs text-gray-400 mt-1">Ensure Appointment Service is running on port 8086.</p>
+                </div>
+              )}
+
+              {!scheduleLoading && !scheduleError && schedule.length === 0 && (
+                <div className="py-12 flex flex-col items-center text-center">
+                  <p className="font-semibold text-gray-700">No appointments today</p>
+                  <p className="text-xs text-gray-400 mt-1">Enjoy your free day!</p>
+                </div>
+              )}
+
+              {!scheduleLoading && !scheduleError && schedule.length > 0 && scheduleView === 'List View' && (
                 <div className="space-y-3">
-                  {mockDoctorSchedule.map((appt, i) => (
+                  {schedule.map((appt, i) => (
                     <div key={i} className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl border border-gray-100 hover:border-gray-200 transition-all">
                       <span className="text-sm font-semibold text-gray-500 w-16 sm:w-20 flex-shrink-0">{appt.time}</span>
                       <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
@@ -101,10 +202,12 @@ const DoctorDashboard: React.FC = () => {
                     </div>
                   ))}
                 </div>
-              ) : (
+              )}
+
+              {!scheduleLoading && !scheduleError && schedule.length > 0 && scheduleView === 'Timeline' && (
                 <div className="relative pl-6">
                   <div className="absolute left-[7px] top-1 bottom-1 w-px bg-gray-200" />
-                  {mockDoctorSchedule.map((appt, i) => (
+                  {schedule.map((appt, i) => (
                     <div key={i} className="relative pb-6 last:pb-0">
                       <span className={`absolute -left-6 top-1 w-3 h-3 rounded-full border-2 border-white ring-1 ring-gray-200 ${timelineDotColor(appt.status)}`} />
                       <div className="flex items-center justify-between gap-2 mb-1">
@@ -231,28 +334,36 @@ const DoctorDashboard: React.FC = () => {
 
           {/* Right column */}
           <div className="space-y-4">
-            {/* Assigned Patients */}
+            {/* Assigned Patients (from today's appointments) */}
             <div className="bg-white rounded-xl border border-gray-100 p-4 sm:p-5">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-bold text-gray-900">Assigned Patients</h3>
+                <h3 className="font-bold text-gray-900">Today's Patients</h3>
                 <button className="text-xs font-semibold text-[#010211] hover:underline">View All</button>
               </div>
-              <div className="space-y-3">
-                {assignedPatients.map((p, i) => (
-                  <div key={i} className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0 overflow-hidden">
-                      <span className="text-sm font-bold text-blue-700">{p.name.charAt(0)}</span>
+              {scheduleLoading ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="w-5 h-5 text-gray-400 animate-spin" />
+                </div>
+              ) : assignedPatients.length === 0 ? (
+                <p className="text-xs text-gray-400 text-center py-6">No patients scheduled today.</p>
+              ) : (
+                <div className="space-y-3">
+                  {assignedPatients.slice(0, 6).map((p, i) => (
+                    <div key={i} className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0 overflow-hidden">
+                        <span className="text-sm font-bold text-blue-700">{p.name.charAt(0)}</span>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-gray-900 truncate">{p.name}</p>
+                        <p className="text-xs text-gray-400">ID: {p.id}</p>
+                      </div>
+                      <button className="text-gray-400 hover:text-gray-600 transition-colors flex-shrink-0">
+                        <FileText className="w-4 h-4" />
+                      </button>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-gray-900 truncate">{p.name}</p>
-                      <p className="text-xs text-gray-400">ID: {p.id}</p>
-                    </div>
-                    <button className="text-gray-400 hover:text-gray-600 transition-colors flex-shrink-0">
-                      <FileText className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Pending Requests */}

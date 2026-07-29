@@ -12,6 +12,9 @@ import ResetPasswordOtp from '../pages/ResetPasswordOtp';
 // Dashboard pages
 import AdminDashboard from '../pages/AdminDashboard';
 import DoctorDashboard from '../pages/DoctorDashboard';
+import LabTechnicianDashboard from '../pages/LabTechnicianDashboard';
+import NurseDashboard from '../pages/NurseDashboard';
+import ReceptionistDashboard from '../pages/ReceptionistDashboard';
 
 // Main pages
 import Patients from '../pages/Patients';
@@ -47,8 +50,12 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 const DashboardRedirect: React.FC = () => {
   const { role } = useAuth();
   if (role === 'doctor') return <Navigate to="/doctor-dashboard" replace />;
-  if (role === 'patient') return <Navigate to="/appointments" replace />;
-  return <Navigate to="/dashboard" replace />;
+  if (role === 'admin') return <Navigate to="/dashboard" replace />;
+  if (role === 'lab_technician') return <Navigate to="/lab-technician-dashboard" replace />;
+  if (role === 'nurse') return <Navigate to="/nurse-dashboard" replace />;
+  if (role === 'receptionist') return <Navigate to="/receptionist-dashboard" replace />;
+  // Default fallback for patient
+  return <Navigate to="/appointments" replace />;
 };
 
 const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -78,6 +85,15 @@ const AppRouter: React.FC = () => {
 
         {/* Doctor dashboard */}
         <Route path="/doctor-dashboard" element={<ProtectedRoute><DoctorDashboard /></ProtectedRoute>} />
+
+        {/* Lab Technician dashboard */}
+        <Route path="/lab-technician-dashboard" element={<ProtectedRoute><LabTechnicianDashboard /></ProtectedRoute>} />
+
+        {/* Nurse dashboard */}
+        <Route path="/nurse-dashboard" element={<ProtectedRoute><NurseDashboard /></ProtectedRoute>} />
+
+        {/* Receptionist dashboard */}
+        <Route path="/receptionist-dashboard" element={<ProtectedRoute><ReceptionistDashboard /></ProtectedRoute>} />
 
         {/* Shared pages */}
         <Route path="/patients" element={<ProtectedRoute><Patients /></ProtectedRoute>} />

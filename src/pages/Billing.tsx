@@ -34,23 +34,32 @@ const Billing: React.FC = () => {
 
   const [revenue, setRevenue] = useState<RevenueReportResponse | null>(null);
 
+  // Fixed: Proper endpoint mapping to match backend controller
   const endpointForRole = () => {
-    if (role === 'patient') return `${BILLING_API}/api/v1/billing/my-invoices?page=${page}&size=10`;
-    if (role === 'doctor') return `${BILLING_API}/api/v1/billing/doctor/invoices?page=${page}&size=10`;
-    return `${BILLING_API}/api/v1/billing/admin/all?page=${page}&size=10`;
+    if (role === 'patient') {
+      return `${BILLING_API}/api/v1/billing/my-invoices?page=${page}&size=10`;
+    }
+    if (role === 'doctor') {
+      return `${BILLING_API}/api/v1/billing/doctor/invoices?page=${page}&size=10`;
+    }
+    // Admin or any other role
+    return `${BILLING_API}/api/v1/billing/admin/all?page=${page}&size=20`;
   };
 
   const fetchInvoices = async () => {
     setLoading(true);
     setError(false);
     try {
-      const res: ApiResponse<SpringPage<BackendInvoice>> = await authFetch(endpointForRole());
-      setInvoices(res.data.content);
-      setTotalPages(res.data.totalPages);
-      setTotalElements(res.data.totalElements);
-      setIsFirst(res.data.first);
-      setIsLast(res.data.last);
-    } catch {
+      const response = await authFetch(endpointForRole());
+      // Backend wraps response in ApiResponse with data containing SpringPage
+      const data = response.data as SpringPage<BackendInvoice>;
+      setInvoices(data.content || []);
+      setTotalPages(data.totalPages || 1);
+      setTotalElements(data.totalElements || 0);
+      setIsFirst(data.first ?? true);
+      setIsLast(data.last ?? true);
+    } catch (err) {
+      console.error('Error fetching invoices:', err);
       setError(true);
     } finally {
       setLoading(false);
@@ -62,20 +71,41 @@ const Billing: React.FC = () => {
     try {
       const now = new Date();
       const from = new Date(now.getFullYear(), now.getMonth(), 1);
-      const params = new URLSearchParams({ from: from.toISOString().slice(0, 19), to: now.toISOString().slice(0, 19) });
-      const res: ApiResponse<RevenueReportResponse> = await authFetch(`${BILLING_API}/api/v1/billing/admin/revenue-report?${params.toString()}`);
-      setRevenue(res.data);
-    } catch {
+      const to = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+      
+      // Format dates for backend: yyyy-MM-ddTHH:mm:ss
+      const formatDate = (date: Date) => {
+        return date.toISOString().slice(0, 19);
+      };
+      
+      const params = new URLSearchParams({
+        from: formatDate(from),
+        to: formatDate(to)
+      });
+      
+      const response = await authFetch(
+        `${BILLING_API}/api/v1/billing/admin/revenue-report?${params.toString()}`
+      );
+      setRevenue(response.data);
+    } catch (err) {
+      console.error('Error fetching revenue:', err);
       // non-critical widget — fail silently
     }
   };
 
-  useEffect(() => { fetchInvoices(); /* eslint-disable-next-line */ }, [page, role]);
-  useEffect(() => { fetchRevenue(); /* eslint-disable-next-line */ }, [role]);
+  useEffect(() => {
+    fetchInvoices();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, role]);
+
+  useEffect(() => {
+    fetchRevenue();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role]);
 
   const filtered = invoices.filter(inv =>
-    inv.patientName.toLowerCase().includes(search.toLowerCase()) ||
-    inv.invoiceNumber.toLowerCase().includes(search.toLowerCase())
+    inv.patientName?.toLowerCase().includes(search.toLowerCase()) ||
+    inv.invoiceNumber?.toLowerCase().includes(search.toLowerCase())
   );
 
   const outstanding = invoices.filter(i => i.status === 'ISSUED' || i.status === 'OVERDUE' || i.status === 'PARTIALLY_PAID');
@@ -102,23 +132,41 @@ const Billing: React.FC = () => {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           {role === 'admin' && (
             <div className="bg-white rounded-xl border border-gray-100 p-5">
-              <div className="flex items-start justify-between mb-3"><div className="p-2 bg-gray-50 rounded-lg"><TrendingUp className="w-6 h-6 text-gray-500" /></div></div>
+              <div className="flex items-start justify-between mb-3">
+                <div className="p-2 bg-gray-50 rounded-lg">
+                  <TrendingUp className="w-6 h-6 text-gray-500" />
+                </div>
+              </div>
               <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Revenue (This Month)</p>
-              <p className="text-2xl font-bold text-gray-900">{revenue ? fmt(revenue.totalRevenue, revenue.currency) : '—'}</p>
+              <p className="text-2xl font-bold text-gray-900">
+                {revenue ? fmt(revenue.totalRevenue, revenue.currency) : '—'}
+              </p>
             </div>
           )}
           <div className="bg-white rounded-xl border border-gray-100 p-5">
-            <div className="flex items-start justify-between mb-3"><div className="p-2 bg-gray-50 rounded-lg"><FileText className="w-6 h-6 text-gray-500" /></div></div>
+            <div className="flex items-start justify-between mb-3">
+              <div className="p-2 bg-gray-50 rounded-lg">
+                <FileText className="w-6 h-6 text-gray-500" />
+              </div>
+            </div>
             <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Invoices (page)</p>
             <p className="text-2xl font-bold text-gray-900">{totalElements}</p>
           </div>
           <div className="bg-white rounded-xl border border-gray-100 p-5">
-            <div className="flex items-start justify-between mb-3"><div className="p-2 bg-yellow-50 rounded-lg"><AlertCircle className="w-6 h-6 text-yellow-500" /></div></div>
+            <div className="flex items-start justify-between mb-3">
+              <div className="p-2 bg-yellow-50 rounded-lg">
+                <AlertCircle className="w-6 h-6 text-yellow-500" />
+              </div>
+            </div>
             <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Outstanding (page)</p>
             <p className="text-2xl font-bold text-gray-900">{outstanding.length}</p>
           </div>
           <div className="bg-white rounded-xl border border-gray-100 p-5">
-            <div className="flex items-start justify-between mb-3"><div className="p-2 bg-red-50 rounded-lg"><CreditCard className="w-6 h-6 text-red-500" /></div></div>
+            <div className="flex items-start justify-between mb-3">
+              <div className="p-2 bg-red-50 rounded-lg">
+                <CreditCard className="w-6 h-6 text-red-500" />
+              </div>
+            </div>
             <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Overdue (page)</p>
             <p className="text-2xl font-bold text-gray-900">{overdueCount}</p>
           </div>
@@ -128,7 +176,7 @@ const Billing: React.FC = () => {
         <div className="bg-white rounded-xl border border-gray-100 p-4 sm:p-5">
           <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
             <h3 className="font-bold text-gray-900">
-              {role === 'patient' ? 'My Invoices' : role === 'doctor' ? 'My Patients\u2019 Invoices' : 'All Invoices'}
+              {role === 'patient' ? 'My Invoices' : role === 'doctor' ? 'My Patients\' Invoices' : 'All Invoices'}
             </h3>
             <SearchBar placeholder="Search invoice # or patient..." value={search} onChange={setSearch} className="sm:max-w-xs" />
           </div>
@@ -137,7 +185,7 @@ const Billing: React.FC = () => {
           {error && !loading && (
             <div className="py-16 flex flex-col items-center text-center">
               <p className="text-sm text-red-500 font-medium">Failed to load invoices.</p>
-              <p className="text-xs text-gray-400 mt-1">Check that the Billing Service is running on port 8086.</p>
+              <p className="text-xs text-gray-400 mt-1">Check that the Billing Service is running on port 8087.</p>
             </div>
           )}
           {!loading && !error && filtered.length === 0 && (
@@ -175,7 +223,11 @@ const Billing: React.FC = () => {
                         </td>
                         <td className="py-4 pr-4 text-sm text-gray-500 whitespace-nowrap">{inv.appointmentDate}</td>
                         <td className="py-4 pr-4 text-sm font-bold text-gray-900 whitespace-nowrap">{fmt(inv.amountDue, inv.currency)}</td>
-                        <td className="py-4 pr-4"><span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-medium ${statusStyles[inv.status]}`}>{inv.status.replace('_', ' ')}</span></td>
+                        <td className="py-4 pr-4">
+                          <span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-medium ${statusStyles[inv.status]}`}>
+                            {inv.status.replace('_', ' ')}
+                          </span>
+                        </td>
                         <td className="py-4">
                           <Link to={`/billing/invoices/${inv.id}`} className="px-3 py-1.5 border border-[#010211] text-[#010211] rounded-lg text-xs font-semibold hover:bg-gray-50 transition-all whitespace-nowrap">
                             View
@@ -190,8 +242,20 @@ const Billing: React.FC = () => {
               <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-100">
                 <p className="text-sm text-gray-500">Page {page + 1} of {totalPages} · {totalElements} total</p>
                 <div className="flex gap-2">
-                  <button disabled={isFirst} onClick={() => setPage(p => Math.max(0, p - 1))} className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40">Previous</button>
-                  <button disabled={isLast} onClick={() => setPage(p => p + 1)} className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40">Next</button>
+                  <button 
+                    disabled={isFirst} 
+                    onClick={() => setPage(p => Math.max(0, p - 1))} 
+                    className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <button 
+                    disabled={isLast} 
+                    onClick={() => setPage(p => p + 1)} 
+                    className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40"
+                  >
+                    Next
+                  </button>
                 </div>
               </div>
             </>

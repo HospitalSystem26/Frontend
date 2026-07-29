@@ -18,7 +18,10 @@ interface AuthContextType {
   user: User | null;
   role: UserRole | null;
   login: (email: string, password: string) => Promise<void>;
+  register: (username: string, email: string, password: string, role: UserRole) => Promise<void>;
   registerPatient: (username: string, email: string, password: string) => Promise<void>;
+  bootstrapAdmin: (username: string, email: string, password: string) => Promise<void>;
+  registerStaff: (username: string, email: string, password: string, role: UserRole) => Promise<void>;
   logout: () => void;
   isAuthenticated: boolean;
   isLoading: boolean;
@@ -78,6 +81,18 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     await fetchCurrentUser();
   };
 
+  const register = async (username: string, email: string, password: string, role: UserRole) => {
+    const response = await fetch(`${AUTH_API}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, email, password, role: role.toUpperCase() }),
+    });
+
+    if (!response.ok) {
+      throw new Error(await parseApiError(response, 'Registration failed'));
+    }
+  };
+
   const registerPatient = async (username: string, email: string, password: string) => {
     const response = await fetch(`${AUTH_API}/auth/register`, {
       method: 'POST',
@@ -90,13 +105,47 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
+  // One-time endpoint — creates the first ADMIN on a fresh database.
+  // No auth token needed/sent since no admin exists yet to be logged in as.
+  const bootstrapAdmin = async (username: string, email: string, password: string) => {
+    const response = await fetch(`${AUTH_API}/auth/bootstrap-admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, email, password, role: 'ADMIN' }),
+    });
+
+    if (!response.ok) {
+      throw new Error(await parseApiError(response, 'Bootstrap failed'));
+    }
+  };
+
+  // Admin-only — creates a staff account with any role. Requires the calling
+  // admin's JWT, which authFetch attaches automatically from storage.
+  const registerStaff = async (username: string, email: string, password: string, role: UserRole) => {
+    await authFetch(`${AUTH_API}/auth/register-staff`, {
+      method: 'POST',
+      body: JSON.stringify({ username, email, password, role: role.toUpperCase() }),
+    });
+  };
+
   const logout = () => {
     removeAuthTokens();
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, role: user?.role ?? null, login, registerPatient, logout, isAuthenticated: !!user, isLoading }}>
+    <AuthContext.Provider value={{ 
+      user, 
+      role: user?.role ?? null, 
+      login, 
+      register, 
+      registerPatient, 
+      bootstrapAdmin, 
+      registerStaff, 
+      logout, 
+      isAuthenticated: !!user, 
+      isLoading 
+    }}>
       {children}
     </AuthContext.Provider>
   );

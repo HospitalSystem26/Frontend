@@ -3,8 +3,9 @@ import { AlertTriangle, RefreshCw, Download, Plus, Truck, Edit, Trash2, X } from
 import MainLayout from '../layouts/MainLayout';
 import { useAuth } from '../hooks/useAuth';
 import { PHARMACY_API, authFetch } from '../services/api';
-import { BackendMedicine, PaginatedResponse } from '../types';
+import { BackendMedicine, PaginatedResponse, ApiResponse } from '../types';
 
+// Match backend status - these will be computed from quantity and expiry
 const statusStyles: Record<string, string> = {
   'In Stock': 'bg-green-100 text-green-700',
   'Low Stock': 'bg-yellow-100 text-yellow-700',
@@ -16,6 +17,20 @@ const quantityColor = (status: string) => {
   if (status === 'Low Stock') return 'text-yellow-600 font-bold';
   if (status === 'Out of Stock') return 'text-red-600 font-bold';
   return 'text-gray-900';
+};
+
+// Helper to determine status based on quantity and expiry
+const getMedicineStatus = (quantity: number, expiryDate: string): string => {
+  if (quantity <= 0) return 'Out of Stock';
+  
+  // Check if expiring within 30 days
+  const expiry = new Date(expiryDate);
+  const now = new Date();
+  const daysUntilExpiry = Math.ceil((expiry.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+  
+  if (daysUntilExpiry <= 30) return 'Expiring Soon';
+  if (quantity <= 10) return 'Low Stock';
+  return 'In Stock';
 };
 
 const prescriptionFeed = [
@@ -33,6 +48,8 @@ const Pharmacy: React.FC = () => {
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [totalElements, setTotalElements] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // Modal states
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -50,22 +67,31 @@ const Pharmacy: React.FC = () => {
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const fetchMedicines = async () => {
+    setLoading(true);
+    setError(null);
     try {
-      const data: PaginatedResponse<BackendMedicine> = await authFetch(`${PHARMACY_API}/medicines?page=${page}&size=5`);
-      setMedicines(data.content);
-      setTotalPages(data.totalPages);
-      setTotalElements(data.totalElements);
+      const response: ApiResponse<PaginatedResponse<BackendMedicine>> = await authFetch(
+        `${PHARMACY_API}/medicines?page=${page}&size=5`
+      );
+      const data = response.data || response;
+      setMedicines(data.content || []);
+      setTotalPages(data.totalPages || 1);
+      setTotalElements(data.totalElements || 0);
     } catch (err) {
       console.error('Failed to fetch medicines', err);
+      setError('Failed to load medicines');
+    } finally {
+      setLoading(false);
     }
   };
 
   const fetchLowStock = async () => {
     try {
-      const data: BackendMedicine[] = await authFetch(`${PHARMACY_API}/medicines/low-stock?threshold=20`);
-      setLowStock(data);
+      const data: BackendMedicine[] = await authFetch(`${PHARMACY_API}/medicines/low-stock?threshold=10`);
+      setLowStock(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Failed to fetch low stock', err);
+      // Don't set error here as this is a secondary feature
     }
   };
 
@@ -81,6 +107,7 @@ const Pharmacy: React.FC = () => {
     setExpiryDate('');
     setSupplier('');
     setPricePerUnit(0);
+    setError(null);
     setIsModalOpen(true);
   };
 
@@ -91,12 +118,20 @@ const Pharmacy: React.FC = () => {
     setExpiryDate(med.expiryDate);
     setSupplier(med.supplier);
     setPricePerUnit(med.pricePerUnit);
+    setError(null);
     setIsModalOpen(true);
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const payload = { name, quantity, expiryDate, supplier, pricePerUnit };
+    setError(null);
+    const payload = { 
+      name, 
+      quantity, 
+      expiryDate, 
+      supplier, 
+      pricePerUnit 
+    };
     try {
       if (editingMedicine) {
         await authFetch(`${PHARMACY_API}/medicines/${editingMedicine.id}`, {
@@ -110,26 +145,37 @@ const Pharmacy: React.FC = () => {
         });
       }
       setIsModalOpen(false);
-      fetchMedicines();
-      fetchLowStock();
+      await fetchMedicines();
+      await fetchLowStock();
     } catch (err) {
-      alert('Failed to save medicine');
+      setError('Failed to save medicine');
+      console.error(err);
     }
   };
 
   const handleDelete = async () => {
     if (!deletingId) return;
+    setError(null);
     try {
       await authFetch(`${PHARMACY_API}/medicines/${deletingId}`, {
         method: 'DELETE',
       });
       setIsDeleteModalOpen(false);
       setDeletingId(null);
-      fetchMedicines();
-      fetchLowStock();
+      await fetchMedicines();
+      await fetchLowStock();
     } catch (err) {
-      alert('Failed to delete medicine');
+      setError('Failed to delete medicine');
+      console.error(err);
     }
+  };
+
+  // Compute status for each medicine
+  const getMedicineWithStatus = (med: BackendMedicine) => {
+    return {
+      ...med,
+      computedStatus: getMedicineStatus(med.quantity, med.expiryDate)
+    };
   };
 
   return (
@@ -142,7 +188,13 @@ const Pharmacy: React.FC = () => {
             <p className="text-sm text-gray-500 mt-1">Real-time stock monitoring and prescription fulfillment tracking.</p>
           </div>
           <div className="flex gap-3">
-            <button className="flex items-center gap-2 px-4 py-2.5 border border-gray-200 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50">
+            {error && (
+              <div className="flex items-center gap-2 px-3 py-2 bg-red-50 text-red-600 rounded-lg text-sm">
+                <AlertTriangle className="w-4 h-4" />
+                {error}
+              </div>
+            )}
+            <button className="flex items-center gap-2 px-4 py-2.5 border border-gray-200 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50 cursor-not-allowed opacity-50">
               Supplier Filter
             </button>
             <button className="flex items-center gap-2 px-4 py-2.5 bg-gray-900 text-white rounded-lg text-sm font-semibold hover:bg-gray-800">
@@ -164,80 +216,91 @@ const Pharmacy: React.FC = () => {
                 </span>
               </div>
 
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b border-gray-100">
-                    {['Medicine Name', 'Quantity', 'Expiry Date', 'Supplier', 'Status'].map(h => (
-                      <th key={h} className="text-left text-[10px] font-bold text-gray-400 uppercase tracking-wider pb-3 pr-4">{h}</th>
-                    ))}
-                    {isAdmin && <th className="text-right text-[10px] font-bold text-gray-400 uppercase tracking-wider pb-3">Actions</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {medicines.map((med) => (
-                    <tr key={med.id} className="border-b border-gray-50 hover:bg-gray-50 transition-all">
-                      <td className="py-4 pr-4">
-                        <p className="text-sm font-bold text-gray-900">{med.name}</p>
-                      </td>
-                      <td className="py-4 pr-4">
-                        <span className={`text-sm ${quantityColor(med.status)}`}>
-                          {med.quantity === 0 ? '0 Units' : `${med.quantity.toLocaleString()} Units`}
-                        </span>
-                      </td>
-                      <td className="py-4 pr-4">
-                        <span className={`text-sm ${med.status === 'Expiring Soon' ? 'font-bold text-red-600' : 'text-gray-600'}`}>
-                          {med.expiryDate}
-                        </span>
-                      </td>
-                      <td className="py-4 pr-4 text-sm text-gray-600">{med.supplier}</td>
-                      <td className="py-4">
-                        <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${statusStyles[med.status]}`}>
-                          {med.status}
-                        </span>
-                      </td>
-                      {isAdmin && (
-                        <td className="py-4 text-right">
-                          <button onClick={() => openEditModal(med)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded mr-1">
-                            <Edit className="w-4 h-4" />
-                          </button>
-                          <button onClick={() => { setDeletingId(med.id); setIsDeleteModalOpen(true); }} className="p-1.5 text-red-600 hover:bg-red-50 rounded">
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                  {medicines.length === 0 && (
-                    <tr>
-                      <td colSpan={isAdmin ? 6 : 5} className="py-8 text-center text-sm text-gray-500">
-                        No medicines found.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-
-              <div className="flex items-center justify-between mt-4 pt-3 border-t border-gray-100">
-                <p className="text-sm text-gray-500">
-                  Showing {medicines.length > 0 ? page * 5 + 1 : 0}-{Math.min((page + 1) * 5, totalElements)} of {totalElements} medications
-                </p>
-                <div className="flex gap-2">
-                  <button 
-                    disabled={page === 0}
-                    onClick={() => setPage(p => p - 1)}
-                    className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
-                  >
-                    Previous
-                  </button>
-                  <button 
-                    disabled={page >= totalPages - 1}
-                    onClick={() => setPage(p => p + 1)}
-                    className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
-                  >
-                    Next
-                  </button>
+              {loading ? (
+                <div className="flex items-center justify-center py-16">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900"></div>
                 </div>
-              </div>
+              ) : (
+                <>
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b border-gray-100">
+                        {['Medicine Name', 'Quantity', 'Expiry Date', 'Supplier', 'Status'].map(h => (
+                          <th key={h} className="text-left text-[10px] font-bold text-gray-400 uppercase tracking-wider pb-3 pr-4">{h}</th>
+                        ))}
+                        {isAdmin && <th className="text-right text-[10px] font-bold text-gray-400 uppercase tracking-wider pb-3">Actions</th>}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {medicines.map((med) => {
+                        const status = getMedicineStatus(med.quantity, med.expiryDate);
+                        return (
+                          <tr key={med.id} className="border-b border-gray-50 hover:bg-gray-50 transition-all">
+                            <td className="py-4 pr-4">
+                              <p className="text-sm font-bold text-gray-900">{med.name}</p>
+                            </td>
+                            <td className="py-4 pr-4">
+                              <span className={`text-sm ${quantityColor(status)}`}>
+                                {med.quantity === 0 ? '0 Units' : `${med.quantity.toLocaleString()} Units`}
+                              </span>
+                            </td>
+                            <td className="py-4 pr-4">
+                              <span className={`text-sm ${status === 'Expiring Soon' ? 'font-bold text-red-600' : 'text-gray-600'}`}>
+                                {med.expiryDate}
+                              </span>
+                            </td>
+                            <td className="py-4 pr-4 text-sm text-gray-600">{med.supplier}</td>
+                            <td className="py-4">
+                              <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${statusStyles[status]}`}>
+                                {status}
+                              </span>
+                            </td>
+                            {isAdmin && (
+                              <td className="py-4 text-right">
+                                <button onClick={() => openEditModal(med)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded mr-1">
+                                  <Edit className="w-4 h-4" />
+                                </button>
+                                <button onClick={() => { setDeletingId(med.id); setError(null); setIsDeleteModalOpen(true); }} className="p-1.5 text-red-600 hover:bg-red-50 rounded">
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                      {medicines.length === 0 && (
+                        <tr>
+                          <td colSpan={isAdmin ? 6 : 5} className="py-8 text-center text-sm text-gray-500">
+                            No medicines found.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+
+                  <div className="flex items-center justify-between mt-4 pt-3 border-t border-gray-100">
+                    <p className="text-sm text-gray-500">
+                      Showing {medicines.length > 0 ? page * 5 + 1 : 0}-{Math.min((page + 1) * 5, totalElements)} of {totalElements} medications
+                    </p>
+                    <div className="flex gap-2">
+                      <button 
+                        disabled={page === 0}
+                        onClick={() => setPage(p => p - 1)}
+                        className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                      >
+                        Previous
+                      </button>
+                      <button 
+                        disabled={page >= totalPages - 1}
+                        onClick={() => setPage(p => p + 1)}
+                        className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Bottom row (Static Placeholders) */}
@@ -303,23 +366,26 @@ const Pharmacy: React.FC = () => {
                 {lowStock.length === 0 ? (
                   <p className="text-sm text-gray-500 text-center py-4">No critical stock alerts.</p>
                 ) : (
-                  lowStock.slice(0, 3).map((med, index) => (
-                    <div key={med.id} className={index > 0 ? "border-t border-gray-100 pt-4" : ""}>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <span className="text-sm font-semibold text-gray-900">{med.name}</span>
-                        <span className={`text-xs font-bold ${med.quantity === 0 ? 'text-red-500' : 'text-yellow-600'}`}>
-                          {med.quantity === 0 ? 'Out of Stock' : 'Low Stock'}
-                        </span>
+                  lowStock.slice(0, 3).map((med, index) => {
+                    const status = getMedicineStatus(med.quantity, med.expiryDate);
+                    return (
+                      <div key={med.id} className={index > 0 ? "border-t border-gray-100 pt-4" : ""}>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <span className="text-sm font-semibold text-gray-900">{med.name}</span>
+                          <span className={`text-xs font-bold ${med.quantity === 0 ? 'text-red-500' : 'text-yellow-600'}`}>
+                            {med.quantity === 0 ? 'Out of Stock' : 'Low Stock'}
+                          </span>
+                        </div>
+                        <div className="h-1.5 bg-gray-100 rounded-full mb-1.5">
+                          <div 
+                            className={`h-full rounded-full ${med.quantity === 0 ? 'bg-red-500' : 'bg-yellow-400'}`} 
+                            style={{ width: `${Math.min((med.quantity / 10) * 100, 100)}%` }} 
+                          />
+                        </div>
+                        <p className="text-xs text-gray-500">Only {med.quantity} units remaining. Supplier: {med.supplier}</p>
                       </div>
-                      <div className="h-1.5 bg-gray-100 rounded-full mb-1.5">
-                        <div 
-                          className={`h-full rounded-full ${med.quantity === 0 ? 'bg-red-500' : 'bg-yellow-400'}`} 
-                          style={{ width: `${Math.min((med.quantity / 20) * 100, 100)}%` }} 
-                        />
-                      </div>
-                      <p className="text-xs text-gray-500">Only {med.quantity} units remaining. Supplier: {med.supplier}</p>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
               {lowStock.length > 3 && (
@@ -382,6 +448,9 @@ const Pharmacy: React.FC = () => {
               </button>
             </div>
             <form onSubmit={handleSave} className="p-4 space-y-4">
+              {error && (
+                <div className="text-sm text-red-600 bg-red-50 p-2 rounded-lg">{error}</div>
+              )}
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-1">Name</label>
                 <input required type="text" value={name} onChange={e => setName(e.target.value)} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500" />
@@ -422,6 +491,9 @@ const Pharmacy: React.FC = () => {
             </div>
             <h3 className="text-lg font-bold text-gray-900 mb-2">Delete Medicine?</h3>
             <p className="text-sm text-gray-500 mb-6">Are you sure you want to delete this medicine? This action cannot be undone.</p>
+            {error && (
+              <div className="text-sm text-red-600 bg-red-50 p-2 rounded-lg mb-4">{error}</div>
+            )}
             <div className="flex justify-center gap-3">
               <button onClick={() => setIsDeleteModalOpen(false)} className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-all">Cancel</button>
               <button onClick={handleDelete} className="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg transition-all">Delete</button>

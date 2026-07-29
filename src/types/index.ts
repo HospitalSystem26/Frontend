@@ -25,6 +25,31 @@ export interface SpringPage<T> {
 
 export type UserRole = 'doctor' | 'admin' | 'nurse' | 'receptionist' | 'lab_technician' | 'patient';
 
+export interface BackendPatient {
+  id: string;
+  firstName: string;
+  lastName: string;
+  contactNumber: string;
+  email: string;
+  bloodGroup: string | null;
+  dateOfBirth: string | null;
+  gender: string | null;
+  medicalHistory: string | null;
+  address: string | null;
+}
+
+export interface PatientRequest {
+  firstName: string;
+  lastName: string;
+  contactNumber: string;
+  email: string;
+  bloodGroup?: string;
+  dateOfBirth?: string;
+  gender?: string;
+  medicalHistory?: string;
+  address?: string;
+}
+
 export interface PaginatedResponse<T> {
   content: T[];
   pageable: {
@@ -281,7 +306,7 @@ export interface ReviewResponse {
 export type CvExtractResult = Record<string, string>;
 
 // ─────────────────────────────────────────────────────────────────────────
-// Appointment Service (port 8084) — /api/v1/appointments
+// Appointment Service (port 8086) — /api/v1/appointments
 // ─────────────────────────────────────────────────────────────────────────
 
 export type AppointmentType2 = 'IN_PERSON' | 'TELEMEDICINE';
@@ -344,7 +369,7 @@ export interface SlotResponse {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// Billing Service (port 8086) — /api/v1/billing
+// Billing Service (port 8087) — /api/v1/billing
 // ─────────────────────────────────────────────────────────────────────────
 
 export type InvoiceStatus = 'DRAFT' | 'ISSUED' | 'PAID' | 'PARTIALLY_PAID' | 'OVERDUE' | 'WAIVED' | 'CANCELLED';
@@ -414,3 +439,72 @@ export interface RevenueReportResponse {
   from: string;
   to: string;
 }
+
+export type BedStatus = 'AVAILABLE' | 'OCCUPIED' | 'MAINTENANCE';
+export type AdmissionStatus = 'ADMITTED' | 'DISCHARGED' | 'TRANSFERRED';
+
+export interface BedDTO {
+  id: number;
+  ward: string;
+  bedNumber: string;
+  status: BedStatus;
+}
+
+export interface BackendAdmission {
+  id: number;
+  patientId: string;
+  admittingDoctorId: string | null;
+  bed: BedDTO;
+  admissionDate: string;
+  expectedDischargeDate: string | null;
+  actualDischargeDate: string | null;
+  status: AdmissionStatus;
+  reasonForAdmission: string | null;
+  notes: String | null;
+}
+
+export interface AdmitPatientRequest {
+  patientId: string;
+  admittingDoctorId?: string;
+  bedId: number;
+  expectedDischargeDate?: string;
+  reasonForAdmission?: string;
+  notes?: string;
+}
+
+export interface BackendInventoryItem {
+  id: string;
+  name: string;
+  category: string;
+  quantity: number;
+  unit: string;
+  reorderThreshold: number;
+  supplier: string;
+  lastRestockedDate: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InventoryItemRequest {
+  name: string;
+  category: string;
+  quantity: number;
+  unit: string;
+  reorderThreshold: number;
+  supplier: string;
+}
+
+export interface SpringPage<T> {
+  content: T[];
+  totalPages: number;
+  totalElements: number;
+  size: number;
+  number: number;
+  first: boolean;
+  last: boolean;
+  empty: boolean;
+}
+
+
+
+

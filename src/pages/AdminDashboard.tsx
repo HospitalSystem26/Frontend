@@ -1,7 +1,16 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import MainLayout from '../layouts/MainLayout';
-import { UserPlus, Calendar, BedDouble, TrendingUp, TrendingDown, AlertCircle, Users, Activity } from 'lucide-react';
-import { recentActivity } from '../data/mockData';
+import { UserPlus, Calendar, BedDouble, TrendingUp, TrendingDown, AlertCircle, Users, Activity, Package, FlaskConical, UserCheck, Loader2 } from 'lucide-react';
+import { PATIENT_API, LAB_API, INVENTORY_API, authFetch } from '../services/api';
+
+interface ActivityItem {
+  id: string;
+  type: 'patient' | 'lab' | 'inventory';
+  title: string;
+  desc: string;
+  time: string;
+  timestamp: number;
+}
 
 const MiniBar: React.FC<{ heights: number[] }> = ({ heights }) => (
   <div className="flex items-end gap-0.5 h-8">
@@ -17,30 +26,112 @@ const LineSparkline: React.FC = () => (
   </svg>
 );
 
-const ActivityIcon: React.FC<{ type: string }> = ({ type }) => {
-  const icons: Record<string, React.ReactNode> = {
-    bed: <BedDouble className="w-4 h-4" />,
-    calendar: <Calendar className="w-4 h-4" />,
-    alert: <AlertCircle className="w-4 h-4" />,
-    billing: <Activity className="w-4 h-4" />,
-    lab: <Activity className="w-4 h-4" />,
-  };
-  const colors: Record<string, string> = {
-    bed: 'bg-blue-100 text-blue-600',
-    calendar: 'bg-green-100 text-green-600',
-    alert: 'bg-red-100 text-red-600',
-    billing: 'bg-yellow-100 text-yellow-600',
-    lab: 'bg-blue-100 text-blue-600',
-  };
+const ActivityIcon: React.FC<{ type: ActivityItem['type'] }> = ({ type }) => {
+  if (type === 'patient') return (
+    <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center flex-shrink-0">
+      <UserCheck className="w-4 h-4" />
+    </div>
+  );
+  if (type === 'lab') return (
+    <div className="w-8 h-8 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center flex-shrink-0">
+      <FlaskConical className="w-4 h-4" />
+    </div>
+  );
   return (
-    <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${colors[type] ?? 'bg-gray-100 text-gray-500'}`}>
-      {icons[type]}
+    <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center flex-shrink-0">
+      <Package className="w-4 h-4" />
     </div>
   );
 };
 
+const formatTimeAgo = (dateStr?: string) => {
+  if (!dateStr) return 'Recently';
+  const time = new Date(dateStr).getTime();
+  if (isNaN(time)) return 'Recently';
+  const diffMinutes = Math.floor((Date.now() - time) / (1000 * 60));
+  if (diffMinutes < 1) return 'Just now';
+  if (diffMinutes < 60) return `${diffMinutes}m ago`;
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  return `${diffDays}d ago`;
+};
+
 const AdminDashboard: React.FC = () => {
   const [admissionTab, setAdmissionTab] = useState<'Monthly' | 'Weekly'>('Monthly');
+  const [activities, setActivities] = useState<ActivityItem[]>([]);
+  const [loadingActivity, setLoadingActivity] = useState(true);
+
+  useEffect(() => {
+    const fetchRecentActivity = async () => {
+      setLoadingActivity(true);
+      const items: ActivityItem[] = [];
+
+      // 1. Fetch Patients
+      try {
+        const res = await authFetch(`${PATIENT_API}/api/v1/patients?page=0&size=5`);
+        const patients = res.content || res || [];
+        patients.forEach((p: any) => {
+          const ts = p.createdAt ? new Date(p.createdAt).getTime() : Date.now();
+          items.push({
+            id: `pat-${p.id}`,
+            type: 'patient',
+            title: `Patient Registered: ${p.firstName} ${p.lastName}`,
+            desc: `Blood group: ${p.bloodGroup || 'N/A'} · Contact: ${p.contactNumber || 'N/A'}`,
+            time: formatTimeAgo(p.createdAt),
+            timestamp: ts,
+          });
+        });
+      } catch (err) {
+        console.warn('Could not fetch recent patients:', err);
+      }
+
+      // 2. Fetch Lab Tests
+      try {
+        const res = await authFetch(`${LAB_API}/labtests?page=0&size=5`);
+        const labTests = res.content || res || [];
+        labTests.forEach((t: any) => {
+          const ts = t.createdAt ? new Date(t.createdAt).getTime() : Date.now();
+          items.push({
+            id: `lab-${t.id}`,
+            type: 'lab',
+            title: `Lab Test: ${t.testName}`,
+            desc: `Status: ${t.status} · Patient ID: ${t.patientId?.substring(0, 8) || 'N/A'}...`,
+            time: formatTimeAgo(t.createdAt),
+            timestamp: ts,
+          });
+        });
+      } catch (err) {
+        console.warn('Could not fetch recent lab tests:', err);
+      }
+
+      // 3. Fetch Inventory Items
+      try {
+        const res = await authFetch(`${INVENTORY_API}/inventory?page=0&size=5`);
+        const inventory = res.content || res || [];
+        inventory.forEach((i: any) => {
+          const ts = i.createdAt ? new Date(i.createdAt).getTime() : Date.now();
+          items.push({
+            id: `inv-${i.id}`,
+            type: 'inventory',
+            title: `Inventory Item: ${i.name}`,
+            desc: `Category: ${i.category} · Stock: ${i.quantity} ${i.unit}`,
+            time: formatTimeAgo(i.createdAt),
+            timestamp: ts,
+          });
+        });
+      } catch (err) {
+        console.warn('Could not fetch recent inventory items:', err);
+      }
+
+      // Sort merged list descending by timestamp
+      items.sort((a, b) => b.timestamp - a.timestamp);
+      setActivities(items.slice(0, 7));
+      setLoadingActivity(false);
+    };
+
+    fetchRecentActivity();
+  }, []);
 
   return (
     <MainLayout searchPlaceholder="Search patients, medical records, or staff...">
@@ -51,25 +142,24 @@ const AdminDashboard: React.FC = () => {
             <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Executive Dashboard</h1>
             <div className="mt-3 sm:mt-4">
               <h2 className="text-lg sm:text-xl font-bold text-gray-800">Welcome back, Chief</h2>
-              <p className="text-sm text-gray-500">Here is what's happening in your facility today.</p>
+              <p className="text-sm text-gray-500">Here is live activity from your active microservices.</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:gap-3 lg:mt-2">
-            <button className="flex items-center gap-2 px-3 sm:px-4 py-2.5 bg-[#010211] text-white rounded-lg text-sm font-semibold hover:bg-[#1a1a2e] transition-all">
-              <UserPlus className="w-4 h-4" /> <span className="hidden xs:inline">Register Patient</span><span className="xs:hidden">Register</span>
+            <button className="flex items-center gap-2 px-3 sm:px-4 py-2.5 bg-[#010211] text-[#6FFBBE] rounded-lg text-sm font-semibold hover:opacity-90 transition-all">
+              <UserPlus className="w-4 h-4" /> <span>Register Patient</span>
             </button>
             <button className="flex items-center gap-2 px-3 sm:px-4 py-2.5 text-[#010211] rounded-lg text-sm font-semibold hover:bg-[#6FFBBE]/10 transition-all">
-              <Calendar className="w-4 h-4" /> <span className="hidden xs:inline">Book Appointment</span><span className="xs:hidden">Book</span>
+              <Calendar className="w-4 h-4" /> <span>Book Appointment</span>
             </button>
             <button className="flex items-center gap-2 px-3 sm:px-4 py-2.5 border border-gray-200 text-gray-700 rounded-lg text-sm font-semibold hover:bg-gray-50 transition-all">
-              <BedDouble className="w-4 h-4" /> <span className="hidden xs:inline">Admit Patient</span><span className="xs:hidden">Admit</span>
+              <BedDouble className="w-4 h-4" /> <span>Admit Patient</span>
             </button>
           </div>
         </div>
 
         {/* Stats row */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4 mb-6">
-          {/* Total Patients */}
           <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
             <div className="flex items-center gap-1.5 mb-2">
               <TrendingUp className="w-3.5 h-3.5 text-green-500" />
@@ -80,7 +170,6 @@ const AdminDashboard: React.FC = () => {
             <div className="mt-2"><MiniBar heights={[30, 50, 40, 60, 45, 70, 55]} /></div>
           </div>
 
-          {/* Today's Appts */}
           <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
             <div className="flex items-center gap-1.5 mb-2">
               <TrendingUp className="w-3.5 h-3.5 text-green-500" />
@@ -91,7 +180,6 @@ const AdminDashboard: React.FC = () => {
             <div className="mt-2"><MiniBar heights={[40, 60, 50, 70, 55, 65, 80]} /></div>
           </div>
 
-          {/* Available Beds */}
           <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
             <div className="flex items-center gap-1.5 mb-2">
               <TrendingDown className="w-3.5 h-3.5 text-red-500" />
@@ -107,7 +195,6 @@ const AdminDashboard: React.FC = () => {
             </div>
           </div>
 
-          {/* Monthly Revenue */}
           <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
             <div className="flex items-center gap-1.5 mb-2">
               <TrendingUp className="w-3.5 h-3.5 text-green-500" />
@@ -118,12 +205,9 @@ const AdminDashboard: React.FC = () => {
             <div className="mt-2"><LineSparkline /></div>
           </div>
 
-          {/* Active Emergency */}
           <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
             <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-1">
-                <AlertCircle className="w-4 h-4 text-red-500" />
-              </div>
+              <AlertCircle className="w-4 h-4 text-red-500" />
               <span className="text-[9px] font-bold px-1.5 py-0.5 bg-red-100 text-red-600 rounded-full uppercase">Critical</span>
             </div>
             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Active Emerg.</p>
@@ -131,7 +215,6 @@ const AdminDashboard: React.FC = () => {
             <p className="text-xs text-gray-400 mt-1">3 waiting for triage</p>
           </div>
 
-          {/* Active Staff */}
           <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
             <div className="mb-2">
               <Users className="w-4 h-4 text-gray-400" />
@@ -151,9 +234,7 @@ const AdminDashboard: React.FC = () => {
 
         {/* Main content */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
-          {/* Left - charts */}
           <div className="lg:col-span-2 space-y-4">
-            {/* Patient Admission Trends */}
             <div className="bg-white rounded-xl border border-gray-100 p-4 sm:p-5">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
                 <div>
@@ -174,7 +255,6 @@ const AdminDashboard: React.FC = () => {
                   ))}
                 </div>
               </div>
-              {/* Simplified chart */}
               <div className="h-40 flex items-end gap-2 sm:gap-3 px-1 sm:px-2">
                 {[
                   { month: 'JAN', h: 55 }, { month: 'FEB', h: 70 }, { month: 'MAR', h: 85, active: true },
@@ -191,9 +271,7 @@ const AdminDashboard: React.FC = () => {
               </div>
             </div>
 
-            {/* Bottom row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Department Load */}
               <div className="bg-white rounded-xl border border-gray-100 p-4 sm:p-5">
                 <h3 className="font-bold text-gray-900 mb-4">Department Load</h3>
                 {[
@@ -213,7 +291,6 @@ const AdminDashboard: React.FC = () => {
                 ))}
               </div>
 
-              {/* Quick Stats */}
               <div className="bg-white rounded-xl border border-gray-100 p-4 sm:p-5">
                 <h3 className="font-bold text-gray-900 mb-4">Quick Stats</h3>
                 <div className="grid grid-cols-2 gap-3">
@@ -233,31 +310,45 @@ const AdminDashboard: React.FC = () => {
             </div>
           </div>
 
-          {/* Right - Activity feed */}
+          {/* Right - Live Activity Feed */}
           <div className="space-y-4">
-            {/* Recent Activity */}
-            <div className="bg-white rounded-xl border border-gray-100 p-4 sm:p-5">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="font-bold text-gray-900">Recent Activity</h3>
-                <button className="text-xs font-semibold text-[#010211] hover:underline">View All</button>
+            <div className="bg-white rounded-xl border border-gray-100 p-4 sm:p-5 shadow-sm">
+              <div className="flex items-center justify-between mb-4 border-b border-gray-100 pb-3">
+                <div>
+                  <h3 className="font-bold text-gray-900">Live Service Activity</h3>
+                  <p className="text-[11px] text-gray-400">Merged events across microservices</p>
+                </div>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-green-100 text-green-700">Real-Time</span>
               </div>
-              <div className="space-y-4">
-                {recentActivity.map((item, i) => (
-                  <div key={i} className="flex items-start gap-3">
-                    <ActivityIcon type={item.icon} />
-                    <div className="flex-1 min-w-0">
-                      <p className={`text-sm font-semibold ${item.color === 'red' ? 'text-red-600' : 'text-gray-800'}`}>{item.title}</p>
-                      <p className="text-xs text-gray-500 mt-0.5">{item.desc}</p>
-                      <p className={`text-xs font-semibold mt-1 ${item.color === 'red' ? 'text-red-500' : item.color === 'green' ? 'text-green-600' : 'text-gray-400'}`}>
-                        {item.time}
-                      </p>
+
+              {loadingActivity && (
+                <div className="py-12 flex justify-center">
+                  <Loader2 className="w-5 h-5 animate-spin text-gray-400" />
+                </div>
+              )}
+
+              {!loadingActivity && activities.length === 0 && (
+                <div className="py-8 text-center text-gray-400 text-xs">
+                  No recent activity recorded across services.
+                </div>
+              )}
+
+              {!loadingActivity && activities.length > 0 && (
+                <div className="space-y-4">
+                  {activities.map((item) => (
+                    <div key={item.id} className="flex items-start gap-3">
+                      <ActivityIcon type={item.type} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-semibold text-gray-900 truncate">{item.title}</p>
+                        <p className="text-[11px] text-gray-500 mt-0.5 truncate">{item.desc}</p>
+                        <p className="text-[10px] font-semibold text-gray-400 mt-1">{item.time}</p>
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {/* Upgrade Card */}
             <div className="bg-[#010211] rounded-xl p-4 sm:p-5 text-white">
               <h3 className="font-bold mb-1">Upgrade Hospital Plan</h3>
               <p className="text-xs text-blue-200 mb-4">Unlock advanced AI diagnostics and multi-facility syncing.</p>

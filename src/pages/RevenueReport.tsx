@@ -73,7 +73,7 @@ const RevenueReport: React.FC = () => {
           <div className="bg-white rounded-xl border border-gray-100 p-8 flex flex-col items-center text-center">
             <FileWarning className="w-8 h-8 text-red-400 mb-2" />
             <p className="text-sm text-red-500 font-medium">Failed to generate the report.</p>
-            <p className="text-xs text-gray-400 mt-1">Check that the Billing Service is running on port 8086.</p>
+            <p className="text-xs text-gray-400 mt-1">Check that the Billing Service is running on port 8087.</p>
           </div>
         )}
 
