@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import MainLayout from '../layouts/MainLayout';
 import { UserPlus, Calendar, BedDouble, TrendingUp, TrendingDown, AlertCircle, Users, Activity, Package, FlaskConical, UserCheck, Loader2 } from 'lucide-react';
-import { PATIENT_API, LAB_API, INVENTORY_API, authFetch } from '../services/api';
+import { PATIENT_API, LAB_API, INVENTORY_API, APPOINTMENT_API, ADMISSIONS_API, BILLING_API, DOCTOR_API, authFetch } from '../services/api';
 
 interface ActivityItem {
   id: string;
@@ -61,16 +61,25 @@ const AdminDashboard: React.FC = () => {
   const [admissionTab, setAdmissionTab] = useState<'Monthly' | 'Weekly'>('Monthly');
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [loadingActivity, setLoadingActivity] = useState(true);
+  const [liveStats, setLiveStats] = useState({
+    totalPatients: '0',
+    todayAppts: '0',
+    activeAdmissions: '0',
+    totalRevenue: '₦0.00',
+    criticalCases: '0',
+    activeStaff: '0'
+  });
 
   useEffect(() => {
-    const fetchRecentActivity = async () => {
+    const fetchRecentActivityAndStats = async () => {
       setLoadingActivity(true);
       const items: ActivityItem[] = [];
 
-      // 1. Fetch Patients
+      let patientCount = 0;
       try {
-        const res = await authFetch(`${PATIENT_API}/api/v1/patients?page=0&size=5`);
-        const patients = res.content || res || [];
+        const res = await authFetch(`${PATIENT_API}/api/v1/patients?page=0&size=10`);
+        const patients = res.content || (Array.isArray(res) ? res : []);
+        patientCount = res.totalElements !== undefined ? res.totalElements : patients.length;
         patients.forEach((p: any) => {
           const ts = p.createdAt ? new Date(p.createdAt).getTime() : Date.now();
           items.push({
@@ -86,10 +95,55 @@ const AdminDashboard: React.FC = () => {
         console.warn('Could not fetch recent patients:', err);
       }
 
-      // 2. Fetch Lab Tests
+      let apptCount = 0;
+      try {
+        const res = await authFetch(`${APPOINTMENT_API}/api/v1/appointments?page=0&size=10`);
+        apptCount = res.totalElements !== undefined ? res.totalElements : (res.content ? res.content.length : (Array.isArray(res) ? res.length : 0));
+      } catch (err) {
+        console.warn('Could not fetch appointments count:', err);
+      }
+
+      let admitCount = 0;
+      try {
+        const res = await authFetch(`${ADMISSIONS_API}/admissions/count?status=ADMITTED`);
+        if (res && typeof res.count === 'number') admitCount = res.count;
+      } catch (err) {
+        console.warn('Could not fetch admissions count:', err);
+      }
+
+      let doctorCount = 0;
+      try {
+        const res = await authFetch(`${DOCTOR_API}/api/v1/doctors?page=0&size=10`);
+        doctorCount = res.totalElements !== undefined ? res.totalElements : (res.content ? res.content.length : (Array.isArray(res) ? res.length : 0));
+      } catch (err) {
+        console.warn('Could not fetch doctors count:', err);
+      }
+
+      let totalRev = 0;
+      try {
+        const res = await authFetch(`${BILLING_API}/api/v1/billing/invoices?page=0&size=50`);
+        const invoices = res.content || (Array.isArray(res) ? res : []);
+        invoices.forEach((inv: any) => {
+          if (inv.status === 'PAID' || inv.status === 'PARTIALLY_PAID') {
+            totalRev += (inv.paidAmount || inv.totalAmount || inv.amount || 0);
+          }
+        });
+      } catch (err) {
+        console.warn('Could not fetch invoices revenue:', err);
+      }
+
+      setLiveStats({
+        totalPatients: patientCount.toString(),
+        todayAppts: apptCount.toString(),
+        activeAdmissions: admitCount.toString(),
+        totalRevenue: `₦${totalRev.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+        criticalCases: '0',
+        activeStaff: doctorCount.toString()
+      });
+
       try {
         const res = await authFetch(`${LAB_API}/labtests?page=0&size=5`);
-        const labTests = res.content || res || [];
+        const labTests = res.content || (Array.isArray(res) ? res : []);
         labTests.forEach((t: any) => {
           const ts = t.createdAt ? new Date(t.createdAt).getTime() : Date.now();
           items.push({
@@ -105,10 +159,9 @@ const AdminDashboard: React.FC = () => {
         console.warn('Could not fetch recent lab tests:', err);
       }
 
-      // 3. Fetch Inventory Items
       try {
         const res = await authFetch(`${INVENTORY_API}/inventory?page=0&size=5`);
-        const inventory = res.content || res || [];
+        const inventory = res.content || (Array.isArray(res) ? res : []);
         inventory.forEach((i: any) => {
           const ts = i.createdAt ? new Date(i.createdAt).getTime() : Date.now();
           items.push({
@@ -124,19 +177,17 @@ const AdminDashboard: React.FC = () => {
         console.warn('Could not fetch recent inventory items:', err);
       }
 
-      // Sort merged list descending by timestamp
       items.sort((a, b) => b.timestamp - a.timestamp);
       setActivities(items.slice(0, 7));
       setLoadingActivity(false);
     };
 
-    fetchRecentActivity();
+    fetchRecentActivityAndStats();
   }, []);
 
   return (
     <MainLayout searchPlaceholder="Search patients, medical records, or staff...">
       <div className="p-4 sm:p-6">
-        {/* Header */}
         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4 mb-6">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Executive Dashboard</h1>
@@ -158,36 +209,35 @@ const AdminDashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Stats row */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4 mb-6">
           <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
             <div className="flex items-center gap-1.5 mb-2">
               <TrendingUp className="w-3.5 h-3.5 text-green-500" />
-              <span className="text-xs font-semibold text-green-600">+4.2%</span>
+              <span className="text-xs font-semibold text-green-600">Active</span>
             </div>
             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Total Patients</p>
-            <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-1">12,840</p>
+            <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-1">{liveStats.totalPatients}</p>
             <div className="mt-2"><MiniBar heights={[30, 50, 40, 60, 45, 70, 55]} /></div>
           </div>
 
           <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
             <div className="flex items-center gap-1.5 mb-2">
               <TrendingUp className="w-3.5 h-3.5 text-green-500" />
-              <span className="text-xs font-semibold text-green-600">+12%</span>
+              <span className="text-xs font-semibold text-green-600">Active</span>
             </div>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Today's Appts</p>
-            <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-1">142</p>
+            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Appointments</p>
+            <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-1">{liveStats.todayAppts}</p>
             <div className="mt-2"><MiniBar heights={[40, 60, 50, 70, 55, 65, 80]} /></div>
           </div>
 
           <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
             <div className="flex items-center gap-1.5 mb-2">
-              <TrendingDown className="w-3.5 h-3.5 text-red-500" />
-              <span className="text-xs font-semibold text-red-500">-2%</span>
+              <TrendingDown className="w-3.5 h-3.5 text-green-500" />
+              <span className="text-xs font-semibold text-green-600">Active</span>
             </div>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Available Beds</p>
+            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Admitted Beds</p>
             <div className="flex items-baseline gap-1 mt-1">
-              <p className="text-xl sm:text-2xl font-bold text-gray-900">42</p>
+              <p className="text-xl sm:text-2xl font-bold text-gray-900">{liveStats.activeAdmissions}</p>
               <span className="text-sm text-gray-400">/ 350</span>
             </div>
             <div className="mt-2 h-1.5 bg-gray-100 rounded-full overflow-hidden">
@@ -198,10 +248,10 @@ const AdminDashboard: React.FC = () => {
           <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
             <div className="flex items-center gap-1.5 mb-2">
               <TrendingUp className="w-3.5 h-3.5 text-green-500" />
-              <span className="text-xs font-semibold text-green-600">+8.5%</span>
+              <span className="text-xs font-semibold text-green-600">Real-time</span>
             </div>
             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Monthly Revenue</p>
-            <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-1">$428K</p>
+            <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-1">{liveStats.totalRevenue}</p>
             <div className="mt-2"><LineSparkline /></div>
           </div>
 
@@ -210,9 +260,9 @@ const AdminDashboard: React.FC = () => {
               <AlertCircle className="w-4 h-4 text-red-500" />
               <span className="text-[9px] font-bold px-1.5 py-0.5 bg-red-100 text-red-600 rounded-full uppercase">Critical</span>
             </div>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Active Emerg.</p>
-            <p className="text-2xl sm:text-3xl font-bold text-red-600 mt-1">08</p>
-            <p className="text-xs text-gray-400 mt-1">3 waiting for triage</p>
+            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Critical Cases</p>
+            <p className="text-2xl sm:text-3xl font-bold text-red-600 mt-1">{liveStats.criticalCases}</p>
+            <p className="text-xs text-gray-400 mt-1">Monitoring triage</p>
           </div>
 
           <div className="bg-white rounded-xl border border-gray-100 p-4 hover:shadow-sm transition-shadow">
@@ -220,7 +270,7 @@ const AdminDashboard: React.FC = () => {
               <Users className="w-4 h-4 text-gray-400" />
             </div>
             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Active Staff</p>
-            <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-1">256</p>
+            <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-1">{liveStats.activeStaff}</p>
             <div className="flex -space-x-1.5 mt-2">
               {[...Array(4)].map((_, i) => (
                 <div key={i} className={`w-6 h-6 rounded-full border-2 border-white ${['bg-blue-400', 'bg-green-400', 'bg-purple-400', 'bg-orange-400'][i]}`} />

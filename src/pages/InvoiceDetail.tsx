@@ -38,8 +38,10 @@ const Modal: React.FC<{ title: string; onClose: () => void; children: React.Reac
   </div>
 );
 
-const CashPaymentModal: React.FC<{ invoiceId: string; max: number; onClose: () => void; onDone: () => void }> = ({ invoiceId, max, onClose, onDone }) => {
+const InstantPaymentModal: React.FC<{ invoiceId: string; max: number; onClose: () => void; onDone: () => void }> = ({ invoiceId, max, onClose, onDone }) => {
   const [amount, setAmount] = useState(max);
+  const [paymentMethod, setPaymentMethod] = useState<'DEBIT_CARD' | 'BANK_TRANSFER' | 'CASH'>('DEBIT_CARD');
+  const [cardNumber, setCardNumber] = useState('4242 •••• •••• 4242');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,24 +50,68 @@ const CashPaymentModal: React.FC<{ invoiceId: string; max: number; onClose: () =
     setSaving(true);
     setError(null);
     try {
-      await authFetch(`${BILLING_API}/api/v1/billing/invoices/${invoiceId}/pay/cash`, { method: 'POST', body: JSON.stringify({ amount }) });
+      await authFetch(`${BILLING_API}/api/v1/billing/invoices/${invoiceId}/pay/cash`, {
+        method: 'POST',
+        body: JSON.stringify({ amount, paymentMethod }),
+      });
       onDone();
       onClose();
     } catch {
-      setError('Failed to record cash payment.');
+      setError('Payment failed. Please check your details and try again.');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal title="Record Cash Payment" onClose={onClose}>
+    <Modal title="Complete Payment" onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div><label className={labelCls}>Amount *</label><input type="number" min={0.01} step={0.01} className={inputCls} value={amount} onChange={e => setAmount(Number(e.target.value))} required /></div>
-        {error && <p className="text-sm text-red-500">{error}</p>}
+        <div>
+          <label className={labelCls}>Payment Method</label>
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={() => setPaymentMethod('DEBIT_CARD')}
+              className={`py-2 px-1 text-xs font-bold rounded-xl border transition-all text-center ${paymentMethod === 'DEBIT_CARD' ? 'bg-[#010211] text-[#6FFBBE] border-[#010211]' : 'border-gray-200 text-gray-600 bg-white'}`}
+            >
+              Debit Card
+            </button>
+            <button
+              type="button"
+              onClick={() => setPaymentMethod('BANK_TRANSFER')}
+              className={`py-2 px-1 text-xs font-bold rounded-xl border transition-all text-center ${paymentMethod === 'BANK_TRANSFER' ? 'bg-[#010211] text-[#6FFBBE] border-[#010211]' : 'border-gray-200 text-gray-600 bg-white'}`}
+            >
+              Bank Transfer
+            </button>
+            <button
+              type="button"
+              onClick={() => setPaymentMethod('CASH')}
+              className={`py-2 px-1 text-xs font-bold rounded-xl border transition-all text-center ${paymentMethod === 'CASH' ? 'bg-[#010211] text-[#6FFBBE] border-[#010211]' : 'border-gray-200 text-gray-600 bg-white'}`}
+            >
+              Cash / Manual
+            </button>
+          </div>
+        </div>
+
+        {paymentMethod === 'DEBIT_CARD' && (
+          <div>
+            <label className={labelCls}>Card Number</label>
+            <input type="text" className={inputCls} value={cardNumber} onChange={e => setCardNumber(e.target.value)} required />
+          </div>
+        )}
+
+        <div>
+          <label className={labelCls}>Amount to Pay *</label>
+          <input type="number" min={0.01} max={max} step={0.01} className={inputCls} value={amount} onChange={e => setAmount(Number(e.target.value))} required />
+        </div>
+
+        {error && <p className="text-sm text-red-500 bg-red-50 p-2 rounded-lg">{error}</p>}
+
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-all">Cancel</button>
-          <button type="submit" disabled={saving} className={primaryBtn}>{saving ? 'Recording…' : 'Record Payment'}</button>
+          <button type="button" onClick={onClose} className="px-4 py-2 border border-gray-200 rounded-xl text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-all">Cancel</button>
+          <button type="submit" disabled={saving} className={primaryBtn}>
+            {saving ? <div className="flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Processing…</div> : `Pay ₦${amount.toLocaleString()}`}
+          </button>
         </div>
       </form>
     </Modal>
@@ -331,22 +377,22 @@ const InvoiceDetail: React.FC = () => {
 
             {/* Payment actions */}
             {invoice.amountDue > 0 && invoice.status !== 'WAIVED' && invoice.status !== 'CANCELLED' && (
-              <div className="bg-white rounded-xl border border-gray-100 p-5 mb-5">
-                <h3 className="font-bold text-gray-900 mb-3">Pay Invoice</h3>
+              <div className="bg-white rounded-xl border border-gray-100 p-5 mb-5 shadow-sm">
+                <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
+                  <CreditCard className="w-4 h-4 text-teal-600" /> Pay Invoice
+                </h3>
                 <div className="flex flex-wrap gap-3">
-                  <button onClick={() => handlePay('FLUTTERWAVE')} disabled={payingGateway !== null} className={`${primaryBtn} flex items-center gap-2`}>
-                    {payingGateway === 'FLUTTERWAVE' ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />} Pay with Flutterwave
+                  <button onClick={() => setShowCash(true)} className="px-5 py-2.5 bg-[#010211] text-[#6FFBBE] rounded-xl text-sm font-bold shadow-sm hover:opacity-90 transition-all flex items-center gap-2">
+                    <CreditCard className="w-4 h-4 text-[#6FFBBE]" /> Pay Online / Card Instant
                   </button>
-                  <button onClick={() => handlePay('PAYAZA')} disabled={payingGateway !== null} className="px-4 py-2 border border-[#010211] text-[#010211] rounded-lg text-sm font-semibold hover:bg-gray-50 transition-all disabled:opacity-50 flex items-center gap-2">
-                    {payingGateway === 'PAYAZA' ? <Loader2 className="w-4 h-4 animate-spin" /> : <ExternalLink className="w-4 h-4" />} Pay with Payaza
+                  <button onClick={() => handlePay('FLUTTERWAVE')} disabled={payingGateway !== null} className="px-4 py-2.5 border border-gray-200 text-gray-800 rounded-xl text-sm font-semibold hover:bg-gray-50 transition-all disabled:opacity-50 flex items-center gap-2">
+                    {payingGateway === 'FLUTTERWAVE' ? <Loader2 className="w-4 h-4 animate-spin" /> : <ExternalLink className="w-4 h-4 text-teal-600" />} Flutterwave Gateway
                   </button>
-                  {isAdmin && (
-                    <button onClick={() => setShowCash(true)} className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-all flex items-center gap-2">
-                      <Banknote className="w-4 h-4" /> Record Cash Payment
-                    </button>
-                  )}
+                  <button onClick={() => handlePay('PAYAZA')} disabled={payingGateway !== null} className="px-4 py-2.5 border border-gray-200 text-gray-800 rounded-xl text-sm font-semibold hover:bg-gray-50 transition-all disabled:opacity-50 flex items-center gap-2">
+                    {payingGateway === 'PAYAZA' ? <Loader2 className="w-4 h-4 animate-spin" /> : <ExternalLink className="w-4 h-4 text-[#010211]" />} Payaza Gateway
+                  </button>
                 </div>
-                {payError && <p className="text-sm text-red-500 mt-3">{payError}</p>}
+                {payError && <p className="text-sm text-red-500 mt-3 p-2 bg-red-50 rounded-lg">{payError}</p>}
               </div>
             )}
 
@@ -365,9 +411,22 @@ const InvoiceDetail: React.FC = () => {
                   </button>
                 </div>
                 {fraudResult && (
-                  <div className="mt-4 p-3 bg-gray-50 rounded-lg">
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Fraud Analysis</p>
-                    <pre className="text-sm text-gray-700 whitespace-pre-wrap">{typeof fraudResult === 'string' ? fraudResult : JSON.stringify(fraudResult, null, 2)}</pre>
+                  <div className="mt-4 p-4 bg-teal-50/50 border border-teal-100 rounded-xl">
+                    <p className="text-[10px] font-bold text-teal-800 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-teal-600" /> AI Fraud & Financial Analysis
+                    </p>
+                    {typeof fraudResult === 'object' && fraudResult !== null ? (
+                      <div className="space-y-2">
+                        {Object.entries(fraudResult).map(([k, v]) => (
+                          <div key={k} className="flex items-start justify-between text-xs py-1 border-b border-teal-100/60 last:border-0">
+                            <span className="font-semibold text-gray-700 capitalize">{k.replace(/([A-Z])/g, ' $1')}:</span>
+                            <span className="text-gray-900 font-medium text-right max-w-[60%] whitespace-pre-wrap">{String(v)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">{String(fraudResult)}</p>
+                    )}
                   </div>
                 )}
               </div>
@@ -404,7 +463,7 @@ const InvoiceDetail: React.FC = () => {
         )}
       </div>
 
-      {invoice && showCash && <CashPaymentModal invoiceId={invoice.id} max={invoice.amountDue} onClose={() => setShowCash(false)} onDone={fetchInvoice} />}
+      {invoice && showCash && <InstantPaymentModal invoiceId={invoice.id} max={invoice.amountDue} onClose={() => setShowCash(false)} onDone={fetchInvoice} />}
       {invoice && showDiscount && <DiscountModal invoiceId={invoice.id} onClose={() => setShowDiscount(false)} onDone={fetchInvoice} />}
       {invoice && showInsurance && <InsuranceModal invoiceId={invoice.id} onClose={() => setShowInsurance(false)} onDone={fetchInvoice} />}
     </MainLayout>

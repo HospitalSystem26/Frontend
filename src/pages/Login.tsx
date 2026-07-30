@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, Plus } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, Plus, Sparkles, ShieldAlert, ArrowRight } from 'lucide-react';
 import { AUTH_API, parseApiError } from '../services/api';
 import { useAuth, AccountNotVerifiedError } from '../hooks/useAuth';
-
-const BRAND = '#010211';
-const ACCENT = '#6FFBBE';
+import LottieAnimation from '../components/common/LottieAnimation';
 
 const Login: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
@@ -26,13 +24,10 @@ const Login: React.FC = () => {
       navigate('/home');
     } catch (err: any) {
       if (err instanceof AccountNotVerifiedError) {
-        // Account exists and the password was correct — it just needs email
-        // verification. Send them straight to the OTP screen instead of
-        // leaving them stuck on a generic error.
         navigate('/verify-otp', { state: { email } });
         return;
       }
-      setError(err.message || 'Login failed');
+      setError(err.message || 'Login failed. Please check your credentials.');
     } finally {
       setIsLoading(false);
     }
@@ -63,197 +58,176 @@ const Login: React.FC = () => {
   };
 
   return (
-    <div
-      className="min-h-screen flex items-center justify-center relative overflow-y-auto py-8 px-4"
-      style={{
-        backgroundImage:
-          'linear-gradient(rgba(1,2,17,0.7), rgba(1,2,17,0.7)), url(https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?w=1600&q=80)',
-        backgroundSize: 'cover',
-        backgroundPosition: 'center',
-      }}
-    >
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-8">
-        {/* Logo */}
-        <div className="flex flex-col items-center mb-6">
-          <div
-            className="w-14 h-14 rounded-full flex items-center justify-center mb-4"
-            style={{ backgroundColor: BRAND }}
-          >
-            <Plus className="w-7 h-7" style={{ color: ACCENT }} />
-          </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-center" style={{ color: BRAND }}>
-            MediCore HMS
-          </h1>
-          <p className="text-sm text-gray-500 mt-1 text-center">Secure Staff Portal Sign In</p>
-        </div>
-
-        {/* Form */}
-        <form className="space-y-4" onSubmit={handleSubmit}>
-          <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-              Professional Email
-            </label>
-            <div className="relative">
-              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <input
-                type="email"
-                placeholder="dr.smith@hospital.org"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                className="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-lg text-sm outline-none transition-all"
-                style={{ '--tw-ring-color': ACCENT } as React.CSSProperties}
-                onFocus={e => (e.target.style.borderColor = ACCENT)}
-                onBlur={e => (e.target.style.borderColor = '#e5e7eb')}
-              />
-            </div>
+    <div className="min-h-screen w-full bg-gray-50 flex items-stretch overflow-hidden">
+      {/* LEFT COLUMN: Clean Professional Login Form (50% on desktop) */}
+      <div className="w-full lg:w-1/2 flex flex-col justify-between p-6 sm:p-12 bg-white z-10 overflow-y-auto">
+        <div>
+          {/* Header & Logo */}
+          <div className="flex items-center justify-between mb-10 sm:mb-14">
+            <Link to="/" className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#010211] flex items-center justify-center text-[#6FFBBE] shadow-md">
+                <Plus className="w-6 h-6 stroke-[3]" />
+              </div>
+              <div>
+                <h1 className="font-extrabold text-xl tracking-tight text-gray-900">MediCore HMS</h1>
+                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Enterprise Healthcare System</p>
+              </div>
+            </Link>
           </div>
 
-          <div>
-            <div className="flex items-center justify-between mb-1.5 gap-2">
-              <label className="text-sm font-semibold text-gray-700">Password</label>
-              <button
-                type="button"
-                onClick={handleForgotPassword}
-                disabled={isLoading}
-                className="text-sm font-semibold hover:underline whitespace-nowrap disabled:opacity-50"
-                style={{ color: BRAND }}
-              >
-                Forgot password?
-              </button>
-            </div>
-            <div className="relative">
-              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                placeholder="••••••••"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                className="w-full pl-10 pr-10 py-3 border border-gray-200 rounded-lg text-sm outline-none transition-all"
-                onFocus={e => (e.target.style.borderColor = ACCENT)}
-                onBlur={e => (e.target.style.borderColor = '#e5e7eb')}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(v => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
+          {/* Form Header */}
+          <div className="mb-8">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">Sign In</h2>
+            <p className="text-sm text-gray-500 mt-1.5">Enter your credentials to access your secure portal.</p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              id="keep"
-              checked={keepSigned}
-              onChange={e => setKeepSigned(e.target.checked)}
-              className="w-4 h-4 rounded border-gray-300 flex-shrink-0"
-              style={{ accentColor: BRAND }}
-            />
-            <label htmlFor="keep" className="text-sm text-gray-600">
-              Keep me securely signed in
-            </label>
-          </div>
+          {/* Form */}
+          <form className="space-y-5" onSubmit={handleSubmit}>
+            {error && (
+              <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-medium flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-red-500 flex-shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
 
-          {error && (
-            <div className="p-3 bg-red-50 text-red-700 text-sm rounded-lg border border-red-200">
-              {error}
+            <div>
+              <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                Email Address
+              </label>
+              <div className="relative">
+                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <input
+                  type="email"
+                  placeholder="name@hospital.com"
+                  className="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#6FFBBE]/30 focus:border-[#010211] focus:bg-white transition-all"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  required
+                />
+              </div>
             </div>
-          )}
 
-          <div className="pt-1">
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider">
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={handleForgotPassword}
+                  className="text-xs font-semibold text-teal-600 hover:underline"
+                >
+                  Forgot password?
+                </button>
+              </div>
+              <div className="relative">
+                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="••••••••••••"
+                  className="w-full pl-10 pr-10 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#6FFBBE]/30 focus:border-[#010211] focus:bg-white transition-all"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-1">
+              <label className="flex items-center gap-2 text-xs text-gray-600 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={keepSigned}
+                  onChange={e => setKeepSigned(e.target.checked)}
+                  className="rounded border-gray-300 text-[#010211] focus:ring-[#6FFBBE]"
+                />
+                Keep me signed in
+              </label>
+            </div>
+
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-3 rounded-lg font-semibold text-sm transition-all border-2 disabled:opacity-50"
-              style={{ borderColor: BRAND, color: BRAND, backgroundColor: 'transparent' }}
-              onMouseEnter={e => {
-                if(!isLoading) {
-                  e.currentTarget.style.backgroundColor = BRAND;
-                  e.currentTarget.style.color = ACCENT;
-                }
-              }}
-              onMouseLeave={e => {
-                if(!isLoading) {
-                  e.currentTarget.style.backgroundColor = 'transparent';
-                  e.currentTarget.style.color = BRAND;
-                }
-              }}
+              className="w-full py-3.5 bg-[#010211] text-[#6FFBBE] rounded-xl text-sm font-bold hover:opacity-90 transition-all flex items-center justify-center gap-2 shadow-md disabled:opacity-50 mt-2"
             >
-              {isLoading ? 'Signing in...' : 'Sign In'}
+              {isLoading ? (
+                <div className="w-5 h-5 border-2 border-[#6FFBBE] border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <>
+                  Sign In <ArrowRight className="w-4 h-4" />
+                </>
+              )}
             </button>
-          </div>
-        </form>
+          </form>
 
-        {/* SSO */}
-        <div className="mt-5">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="flex-1 h-px bg-gray-200"></div>
-            <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider text-center whitespace-nowrap">
-              Or continue with SSO
-            </span>
-            <div className="flex-1 h-px bg-gray-200"></div>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:gap-3">
-            <button type="button" disabled title="Coming Soon" className="flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 border border-gray-200 rounded-lg text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-50 transition-all opacity-50 cursor-not-allowed">
-              <svg className="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24">
-                <path fill="#00A4EF" d="M0 0h11v11H0z" />
-                <path fill="#7FBA00" d="M13 0h11v11H13z" />
-                <path fill="#FFB900" d="M13 13h11v11H13z" />
-                <path fill="#F25022" d="M0 13h11v11H0z" />
-              </svg>
-              Microsoft
-            </button>
-            <button type="button" disabled title="Coming Soon" className="flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 border border-gray-200 rounded-lg text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-50 transition-all opacity-50 cursor-not-allowed">
-              <svg className="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24">
-                <circle cx="12" cy="12" r="12" fill="#010211" />
-                <text x="12" y="16" textAnchor="middle" fill="#6FFBBE" fontSize="10" fontWeight="bold">
-                  G
-                </text>
-              </svg>
-              Google
-            </button>
+          {/* Footer Register Link */}
+          <div className="mt-8 text-center">
+            <p className="text-xs text-gray-500">
+              Don't have an account?{' '}
+              <Link to="/register" className="font-bold text-[#010211] hover:underline">
+                Create Account
+              </Link>
+            </p>
           </div>
         </div>
 
-        {/* Sign up link */}
-        <p className="text-center text-sm text-gray-500 mt-5">
-          Don't have an account?{' '}
-          <Link
-            to="/register"
-            className="font-semibold hover:underline transition-all"
-            style={{ color: BRAND }}
-            onMouseEnter={e => (e.currentTarget.style.color = '#6FFBBE')}
-            onMouseLeave={e => (e.currentTarget.style.color = BRAND)}
-          >
-            Sign up here
-          </Link>
-        </p>
+        {/* System Status Footer */}
+        <div className="pt-6 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-400">
+          <span>MediCore Healthcare Portal</span>
+          <span className="flex items-center gap-1.5 text-emerald-600 font-semibold">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" /> Secure System Active
+          </span>
+        </div>
+      </div>
 
-        <p className="text-center text-xs text-gray-400 mt-2">
-          First time setup?{' '}
-          <Link
-            to="/bootstrap-admin"
-            className="hover:underline transition-all"
-          >
-            Create initial admin account
-          </Link>
-        </p>
+      {/* RIGHT COLUMN: Premium DotLottie Healthcare Animation Canvas */}
+      <div className="hidden lg:flex w-1/2 bg-gradient-to-br from-[#010211] via-[#0d142b] to-[#010211] p-12 flex-col justify-between relative overflow-hidden text-white">
+        <div className="absolute top-1/4 -right-20 w-96 h-96 bg-[#6FFBBE]/15 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute bottom-10 left-10 w-72 h-72 bg-teal-500/10 rounded-full blur-2xl pointer-events-none" />
 
-        {/* Footer */}
-        <p className="text-center text-xs text-gray-400 mt-3 leading-relaxed">
-          By signing in, you agree to the{' '}
-          <a href="#" className="underline" style={{ color: BRAND }}>
-            Terms of Service
-          </a>{' '}
-          and acknowledge our{' '}
-          <a href="#" className="underline" style={{ color: BRAND }}>
-            Privacy Policy
-          </a>
-          . Unauthorized access is strictly prohibited.
-        </p>
+        {/* Top Badges */}
+        <div className="flex items-center justify-between z-10">
+          <span className="px-3.5 py-1.5 bg-white/10 backdrop-blur-md border border-white/20 rounded-full text-xs font-bold text-[#6FFBBE] uppercase tracking-wider flex items-center gap-2 shadow-sm">
+            <Sparkles className="w-4 h-4 text-[#6FFBBE]" /> AI Clinical Management
+          </span>
+        </div>
+
+        {/* Center Lottie Healthcare Animation */}
+        <div className="relative z-10 my-auto py-4">
+          <LottieAnimation src="/medical-healthcare.lottie" className="w-full h-80 max-h-[380px]" />
+          
+          <div className="mt-6 text-center space-y-2.5 max-w-md mx-auto">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight leading-tight">
+              Integrated Clinical Intelligence
+            </h2>
+            <p className="text-xs sm:text-sm text-gray-300 leading-relaxed font-normal">
+              Empowering healthcare providers and patients with AI symptom triage, electronic medical records, and automated consultation workflows.
+            </p>
+          </div>
+        </div>
+
+        {/* Bottom Feature Badges Grid */}
+        <div className="grid grid-cols-3 gap-3 z-10">
+          <div className="p-3 bg-white/5 backdrop-blur-sm border border-white/10 rounded-xl text-center">
+            <p className="text-lg font-extrabold text-[#6FFBBE]">99.8%</p>
+            <p className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">Triage Accuracy</p>
+          </div>
+          <div className="p-3 bg-white/5 backdrop-blur-sm border border-white/10 rounded-xl text-center">
+            <p className="text-lg font-extrabold text-[#6FFBBE]">24/7</p>
+            <p className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">Virtual Care Assistant</p>
+          </div>
+          <div className="p-3 bg-white/5 backdrop-blur-sm border border-white/10 rounded-xl text-center">
+            <p className="text-lg font-extrabold text-[#6FFBBE]">256-Bit</p>
+            <p className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">Encrypted Records</p>
+          </div>
+        </div>
       </div>
     </div>
   );

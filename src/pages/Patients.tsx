@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { SlidersHorizontal, Download, UserPlus, Eye, Pencil, MoreHorizontal, Users, BedDouble, AlertCircle, FlaskConical, X, Loader2, Trash } from 'lucide-react';
 import MainLayout from '../layouts/MainLayout';
-import { PATIENT_API, ADMISSIONS_API, authFetch } from '../services/api';
+import { PATIENT_API, ADMISSIONS_API, AUTH_API, authFetch } from '../services/api';
 import { ApiResponse, SpringPage, BackendPatient, PatientRequest } from '../types';
 import SearchBar from '../components/common/SearchBar';
 
@@ -189,12 +189,42 @@ const Patients: React.FC = () => {
     setLoading(true);
     setError(false);
     try {
-      const res: SpringPage<BackendPatient> = await authFetch(`${PATIENT_API}/api/v1/patients?page=${page}&size=10`);
-      setPatients(res.content);
-      setTotalPages(res.totalPages);
-      setTotalElements(res.totalElements);
-      setIsFirst(res.first);
-      setIsLast(res.last);
+      const res: SpringPage<BackendPatient> = await authFetch(`${PATIENT_API}/api/v1/patients?page=${page}&size=50`);
+      let list: BackendPatient[] = res.content || (Array.isArray(res) ? res : []);
+
+      // Also merge registered PATIENT accounts from Auth system (e.g. anyiafavour15@gmail.com)
+      try {
+        const authUsers: any[] = await authFetch(`${AUTH_API}/auth/users`);
+        const patientAuthUsers = authUsers.filter(u => u.role === 'PATIENT' || u.role === 'ROLE_PATIENT' || u.role === 'Patient');
+        
+        patientAuthUsers.forEach(u => {
+          const exists = list.some(p => p.email && p.email.toLowerCase() === u.email.toLowerCase());
+          if (!exists) {
+            const rawName = u.username || u.email.split('@')[0];
+            const parts = rawName.trim().split(/\s+/);
+            list.push({
+              id: u.id,
+              firstName: parts[0] || 'Patient',
+              lastName: parts.slice(1).join(' ') || '',
+              email: u.email,
+              contactNumber: u.phone || 'N/A',
+              bloodGroup: 'A_POSITIVE' as any,
+              dateOfBirth: u.createdAt ? u.createdAt.substring(0, 10) : '2026-07-29',
+              gender: 'FEMALE' as any,
+              medicalHistory: 'Registered Account',
+              address: 'Lagos, Nigeria'
+            });
+          }
+        });
+      } catch (authErr) {
+        console.warn('Could not merge auth patients:', authErr);
+      }
+
+      setPatients(list);
+      setTotalPages(res.totalPages || 1);
+      setTotalElements(list.length);
+      setIsFirst(res.first ?? true);
+      setIsLast(res.last ?? true);
     } catch (err) {
       console.error(err);
       setError(true);

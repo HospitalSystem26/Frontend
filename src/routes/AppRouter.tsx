@@ -66,6 +66,8 @@ const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   return <>{children}</>;
 };
 
+import Onboarding from '../pages/Onboarding';
+
 const AppRouter: React.FC = () => {
   return (
     <BrowserRouter>
@@ -76,6 +78,7 @@ const AppRouter: React.FC = () => {
         <Route path="/bootstrap-admin" element={<BootstrapAdmin />} />
         <Route path="/verify-otp" element={<VerifyOtp />} />
         <Route path="/reset-password-otp" element={<ResetPasswordOtp />} />
+        <Route path="/onboarding" element={<ProtectedRoute><Onboarding /></ProtectedRoute>} />
 
         {/* Smart dashboard — redirects based on role */}
         <Route path="/home" element={<ProtectedRoute><DashboardRedirect /></ProtectedRoute>} />
